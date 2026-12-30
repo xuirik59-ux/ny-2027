@@ -1,0 +1,4372 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>2026 // Загрузка</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #050508;
+      color: #e6e6f0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      -webkit-user-select: none;
+      user-select: none;
+      touch-action: none;
+    }
+    canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      touch-action: none;
+    }
+
+    /* Кнопка управления 8-bit звуком */
+    #sound-btn {
+      position: fixed;
+      top: max(14px, env(safe-area-inset-top));
+      right: 14px;
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(16, 16, 24, 0.68);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      color: #e6e6f0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      z-index: 20;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.4s ease, transform 0.12s ease;
+    }
+    #sound-btn.visible {
+      opacity: 0.78;
+      pointer-events: auto;
+    }
+    #sound-btn:active {
+      transform: scale(0.92);
+    }
+    #sound-btn svg {
+      width: 18px;
+      height: 18px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.9;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    /* Блок ошибки и кнопка «Обновить» под кругом */
+    #error-ui {
+      position: fixed;
+      left: 50%;
+      top: var(--error-top, 70%);
+      transform: translateX(-50%) translateY(10px);
+      width: min(320px, 88vw);
+      text-align: center;
+      z-index: 10;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.35s ease, transform 0.35s ease;
+    }
+    #error-ui.visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+      pointer-events: auto;
+    }
+    .err-badge {
+      display: inline-block;
+      font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      font-size: 11px;
+      letter-spacing: 1.2px;
+      color: #ff4769;
+      background: rgba(255, 46, 85, 0.12);
+      border: 1px solid rgba(255, 46, 85, 0.35);
+      padding: 4px 10px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+    .err-msg {
+      font-size: 14px;
+      line-height: 1.45;
+      color: #9e9eb2;
+      margin-bottom: 18px;
+    }
+    #retry-btn {
+      appearance: none;
+      border: 1px solid rgba(255, 71, 105, 0.45);
+      background: rgba(26, 14, 20, 0.9);
+      color: #f4f4fa;
+      font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: 0.6px;
+      padding: 12px 32px;
+      border-radius: 10px;
+      cursor: pointer;
+      touch-action: manipulation;
+      box-shadow: 0 0 18px rgba(255, 46, 85, 0.18);
+      transition: background 0.15s ease, transform 0.1s ease, box-shadow 0.15s ease;
+    }
+    #retry-btn:hover {
+      background: rgba(42, 18, 28, 0.95);
+      box-shadow: 0 0 24px rgba(255, 46, 85, 0.32);
+    }
+    #retry-btn:active {
+      transform: scale(0.95);
+    }
+
+    /* Короткий глитч блока перед рассыпанием */
+    #error-ui.breaking {
+      animation: uiShake 0.06s infinite;
+    }
+    #error-ui.breaking #retry-btn {
+      border-color: #ff2e55;
+      text-shadow: -2px 0 #ff2e55, 2px 0 #40e0ff;
+    }
+    @keyframes uiShake {
+      0%   { transform: translateX(-50%) translate(-3px, 1px); }
+      50%  { transform: translateX(-50%) translate(3px, -1px); }
+      100% { transform: translateX(-50%) translate(-2px, -2px); }
+    }
+
+    /* Финальный блок поздравления под кругом «2027 — 100%» */
+    #final-ui {
+      position: fixed;
+      left: 50%;
+      top: var(--error-top, 70%);
+      transform: translateX(-50%) translateY(14px);
+      width: min(340px, 90vw);
+      text-align: center;
+      z-index: 12;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.65s ease, transform 0.65s ease;
+    }
+    #final-ui.visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+      pointer-events: auto;
+    }
+    .final-badge {
+      display: inline-block;
+      font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      font-size: 11px;
+      letter-spacing: 1.4px;
+      color: #ffd37d;
+      background: rgba(255, 198, 92, 0.13);
+      border: 1px solid rgba(255, 198, 92, 0.42);
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+    }
+    .final-title {
+      font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      font-size: clamp(17px, 5vw, 22px);
+      font-weight: 700;
+      color: #fff2f7;
+      text-shadow: 0 0 18px rgba(255, 118, 168, 0.6);
+      margin-bottom: 8px;
+    }
+    .final-sub {
+      font-size: 13px;
+      color: #a9aec6;
+      margin-bottom: 18px;
+    }
+    #replay-btn {
+      appearance: none;
+      border: 1px solid rgba(255, 168, 198, 0.42);
+      background: rgba(24, 16, 26, 0.85);
+      color: #ffeaf2;
+      font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.4px;
+      padding: 10px 24px;
+      border-radius: 10px;
+      cursor: pointer;
+      touch-action: manipulation;
+      box-shadow: 0 0 18px rgba(255, 108, 162, 0.22);
+      transition: background 0.15s ease, transform 0.1s ease, box-shadow 0.15s ease;
+    }
+    #replay-btn:hover {
+      background: rgba(40, 22, 38, 0.95);
+      box-shadow: 0 0 24px rgba(255, 108, 162, 0.35);
+    }
+    #replay-btn:active {
+      transform: scale(0.95);
+    }
+  </style>
+</head>
+<body>
+  <button id="sound-btn" type="button" aria-label="Звук"></button>
+  <canvas id="canvas"></canvas>
+
+  <div id="error-ui">
+    <div class="err-badge" id="err-badge">ERR_2026_CORRUPTED</div>
+    <div class="err-msg" id="err-msg">
+      Сбой на финальном этапе загрузки.<br />Попробуйте запустить заново.
+    </div>
+    <button id="retry-btn" type="button">Обновить</button>
+  </div>
+
+  <div id="final-ui">
+    <div class="final-badge">2027 // SYSTEM READY</div>
+    <div class="final-title">С Новым годом, Арина ♥</div>
+    <div class="final-sub">тапай по небу для салюта</div>
+    <button id="replay-btn" type="button">Посмотреть ещё раз ↻</button>
+  </div>
+
+  <script>
+    // Инициализация Telegram Mini App
+    const tg = window.Telegram && window.Telegram.WebApp;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+      try {
+        tg.setHeaderColor("#050508");
+        tg.setBackgroundColor("#050508");
+      } catch (_) {}
+    }
+
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d");
+    const errorUi = document.getElementById("error-ui");
+    const errBadge = document.getElementById("err-badge");
+    const errMsg = document.getElementById("err-msg");
+    const retryBtn = document.getElementById("retry-btn");
+    const finalUi = document.getElementById("final-ui");
+    const replayBtn = document.getElementById("replay-btn");
+    const soundBtn = document.getElementById("sound-btn");
+
+    // Offscreen canvas для снятия пикселей круга «2026»
+    const offCanvas = document.createElement("canvas");
+    const offCtx = offCanvas.getContext("2d", { willReadFrequently: true });
+
+    // =========================================================================
+    // 8-BIT СИНТЕЗАТОР ЗВУКОВ (Web Audio API, без внешних файлов)
+    // =========================================================================
+    const ICON_SOUND_ON =
+      '<svg viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>' +
+      '<path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>' +
+      '<path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>';
+    const ICON_SOUND_OFF =
+      '<svg viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>' +
+      '<line x1="23" y1="9" x2="17" y2="15"></line>' +
+      '<line x1="17" y1="9" x2="23" y2="15"></line></svg>';
+
+    const SFX = (() => {
+      let ac = null;
+      let master = null;
+      let noiseBuffer = null;
+      let muted = false;
+      const lastPlayed = {};
+
+      function updateBtn() {
+        soundBtn.innerHTML = muted ? ICON_SOUND_OFF : ICON_SOUND_ON;
+      }
+
+      function init() {
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return;
+          if (!ac) {
+            ac = new AudioCtx();
+            master = ac.createGain();
+            master.gain.value = muted ? 0 : 0.32;
+            master.connect(ac.destination);
+
+            const len = Math.floor(ac.sampleRate * 0.6);
+            noiseBuffer = ac.createBuffer(1, len, ac.sampleRate);
+            const ch = noiseBuffer.getChannelData(0);
+            let hold = 0;
+            for (let i = 0; i < len; i++) {
+              if (i % 6 === 0) hold = Math.random() * 2 - 1;
+              ch[i] = hold;
+            }
+          }
+          if (ac.state === "suspended") {
+            ac.resume().catch(() => {});
+          }
+          soundBtn.classList.add("visible");
+          updateBtn();
+        } catch (_) {}
+      }
+
+      function canPlay(tag, minGapMs) {
+        if (muted || !ac || ac.state !== "running") return false;
+        const now = performance.now();
+        if (lastPlayed[tag] && now - lastPlayed[tag] < minGapMs) return false;
+        lastPlayed[tag] = now;
+        return true;
+      }
+
+      function tone(freq, dur, opts = {}) {
+        if (muted || !ac || ac.state !== "running") return;
+        try {
+          const t0 = ac.currentTime + (opts.delay || 0);
+          const osc = ac.createOscillator();
+          const gain = ac.createGain();
+          osc.type = opts.type || "square";
+          osc.frequency.setValueAtTime(freq, t0);
+          if (opts.endFreq) {
+            osc.frequency.exponentialRampToValueAtTime(Math.max(30, opts.endFreq), t0 + dur);
+          }
+
+          const vol = opts.vol ?? 0.12;
+          gain.gain.setValueAtTime(0.0001, t0);
+          gain.gain.linearRampToValueAtTime(vol, t0 + Math.min(0.012, dur * 0.25));
+          gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+
+          osc.connect(gain);
+          gain.connect(master);
+          osc.start(t0);
+          osc.stop(t0 + dur + 0.02);
+        } catch (_) {}
+      }
+
+      function noise(dur, opts = {}) {
+        if (muted || !ac || !noiseBuffer || ac.state !== "running") return;
+        try {
+          const t0 = ac.currentTime + (opts.delay || 0);
+          const src = ac.createBufferSource();
+          src.buffer = noiseBuffer;
+          const filter = ac.createBiquadFilter();
+          filter.type = opts.filterType || "bandpass";
+          filter.frequency.setValueAtTime(opts.freq || 1100, t0);
+          if (opts.endFreq) {
+            filter.frequency.exponentialRampToValueAtTime(Math.max(80, opts.endFreq), t0 + dur);
+          }
+          filter.Q.value = opts.q || 1.2;
+
+          const gain = ac.createGain();
+          const vol = opts.vol ?? 0.12;
+          gain.gain.setValueAtTime(0.0001, t0);
+          gain.gain.linearRampToValueAtTime(vol, t0 + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+
+          src.connect(filter);
+          filter.connect(gain);
+          gain.connect(master);
+          src.start(t0);
+          src.stop(t0 + dur + 0.02);
+        } catch (_) {}
+      }
+
+      return {
+        init,
+        toggleMute() {
+          muted = !muted;
+          if (master && ac) {
+            master.gain.setTargetAtTime(muted ? 0 : 0.32, ac.currentTime, 0.02);
+          }
+          if (!muted && ac && ac.state === "suspended") {
+            ac.resume().catch(() => {});
+          }
+          updateBtn();
+          if (!muted) tone(660, 0.06, { type: "triangle", vol: 0.12 });
+        },
+        setHidden(hidden) {
+          if (!ac) return;
+          if (hidden) ac.suspend().catch(() => {});
+          else if (!muted) ac.resume().catch(() => {});
+        },
+        glitchBreak() {
+          if (!canPlay("glitch", 120)) return;
+          tone(220, 0.07, { type: "sawtooth", endFreq: 95, vol: 0.15 });
+          tone(410, 0.06, { type: "square", delay: 0.06, endFreq: 140, vol: 0.12 });
+          noise(0.18, { freq: 1400, endFreq: 320, vol: 0.16 });
+        },
+        shatter() {
+          if (!canPlay("shatter", 200)) return;
+          tone(135, 0.24, { type: "triangle", endFreq: 42, vol: 0.24 });
+          noise(0.32, { freq: 1800, endFreq: 240, vol: 0.2 });
+        },
+        assembleRise() {
+          if (!canPlay("rise", 200)) return;
+          const notes = [262, 330, 392, 523];
+          notes.forEach((f, i) => tone(f, 0.12, { type: "triangle", delay: i * 0.075, vol: 0.1 }));
+        },
+        morph2027() {
+          if (!canPlay("morph27", 200)) return;
+          const notes = [392, 494, 587, 784];
+          notes.forEach((f, i) => tone(f, 0.16, { type: "square", delay: i * 0.07, vol: 0.085 }));
+        },
+        success2027() {
+          if (!canPlay("ok27", 200)) return;
+          [523.25, 659.25, 783.99, 1046.5].forEach((f, i) =>
+            tone(f, 0.22, { type: "triangle", delay: i * 0.06, vol: 0.12 })
+          );
+        },
+        orbCharge() {
+          if (!canPlay("charge", 200)) return;
+          tone(160, 0.58, { type: "sawtooth", endFreq: 540, vol: 0.08 });
+          tone(240, 0.58, { type: "triangle", endFreq: 810, vol: 0.09 });
+        },
+        cometLaunch() {
+          if (!canPlay("comet", 250)) return;
+          tone(680, 0.45, { type: "triangle", endFreq: 160, vol: 0.16 });
+          noise(0.55, { filterType: "bandpass", freq: 650, endFreq: 2400, vol: 0.18, q: 0.9 });
+        },
+        binaryTick(pitchMul = 1) {
+          if (!canPlay("btick", 46)) return;
+          const f = (460 + Math.random() * 240) * pitchMul;
+          tone(f, 0.036, { type: "square", vol: 0.045 });
+        },
+        letterSnap(idx = 0) {
+          if (!canPlay("lsnap", 58)) return;
+          const scale = [392, 440, 493.88, 523.25, 587.33, 659.25, 783.99];
+          const f = scale[idx % scale.length];
+          tone(f, 0.05, { type: "triangle", vol: 0.075 });
+        },
+        phraseComplete(isSpecial) {
+          if (!canPlay("phr", 200)) return;
+          const notes = isSpecial ? [523.25, 659.25, 783.99, 1046.5] : [440, 554.37, 659.25];
+          notes.forEach((f, i) => tone(f, 0.16, { type: "triangle", delay: i * 0.055, vol: 0.09 }));
+        },
+        pixelPop(frac) {
+          if (!canPlay("pxpop", 48)) return;
+          const pent = [329.63, 392.0, 440.0, 523.25, 587.33, 659.25, 783.99, 880.0];
+          const baseIdx = Math.min(pent.length - 1, Math.floor(frac * pent.length));
+          const freq = pent[baseIdx] * (Math.random() < 0.35 ? 1.5 : 1);
+          tone(freq, 0.045, { type: "square", vol: 0.045 });
+        },
+        moonReady() {
+          if (!canPlay("moonok", 250)) return;
+          [392.0, 493.88, 587.33, 783.99].forEach((f, i) =>
+            tone(f, 0.28, { type: "triangle", delay: i * 0.08, vol: 0.11 })
+          );
+        },
+        rocketFlyby() {
+          if (!canPlay("rfly", 300)) return;
+          tone(220, 0.45, { type: "triangle", endFreq: 520, vol: 0.08 });
+          noise(0.45, { filterType: "bandpass", freq: 500, endFreq: 1300, vol: 0.08, q: 1.5 });
+        },
+        rocketThrustTick() {
+          if (!canPlay("rth", 95)) return;
+          noise(0.085, { filterType: "lowpass", freq: 650, endFreq: 260, vol: 0.065 });
+        },
+        rocketLand() {
+          if (!canPlay("rland", 200)) return;
+          tone(160, 0.16, { type: "triangle", endFreq: 68, vol: 0.16 });
+          noise(0.14, { filterType: "lowpass", freq: 520, endFreq: 150, vol: 0.1 });
+        },
+        flagPlant() {
+          if (!canPlay("flag", 200)) return;
+          [523.25, 659.25, 783.99].forEach((f, i) =>
+            tone(f, 0.14, { type: "square", delay: i * 0.065, vol: 0.075 })
+          );
+        },
+        astroHop(high) {
+          if (!canPlay("ahop", 100)) return;
+          const base = high ? 520 : 410;
+          tone(base, 0.07, { type: "triangle", endFreq: base * 1.38, vol: 0.075 });
+        },
+        astroHeart() {
+          if (!canPlay("aheart", 250)) return;
+          tone(587.33, 0.14, { type: "triangle", vol: 0.1 });
+          tone(880.0, 0.22, { type: "triangle", delay: 0.09, vol: 0.11 });
+        },
+        fireworkLaunch() {
+          if (!canPlay("fwl", 140)) return;
+          tone(280, 0.22, { type: "triangle", endFreq: 860, vol: 0.055 });
+        },
+        fireworkBurst() {
+          if (!canPlay("fwb", 110)) return;
+          noise(0.24, { filterType: "bandpass", freq: 1400, endFreq: 280, vol: 0.13, q: 0.9 });
+          const notes = [523.25, 659.25, 783.99, 1046.5];
+          const pick = notes[Math.floor(Math.random() * notes.length)];
+          tone(pick, 0.12, { type: "square", endFreq: pick * 0.72, vol: 0.055 });
+        },
+        counterTick(norm) {
+          if (!canPlay("ctick", lerp(95, 36, norm))) return;
+          const f = 360 + norm * 620;
+          tone(f, 0.032, { type: "square", vol: 0.05 });
+        },
+        infinityFanfare() {
+          if (!canPlay("infin", 400)) return;
+          const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5];
+          notes.forEach((f, i) => {
+            tone(f, 0.34, { type: "triangle", delay: i * 0.075, vol: 0.13 });
+            tone(f * 0.5, 0.28, { type: "square", delay: i * 0.075, vol: 0.045 });
+          });
+        },
+        final2027Ready() {
+          if (!canPlay("f27", 400)) return;
+          const chord = [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98];
+          chord.forEach((f, i) => {
+            tone(f, 0.42, { type: "triangle", delay: i * 0.065, vol: 0.12 });
+            if (i % 2 === 0) tone(f * 0.5, 0.35, { type: "square", delay: i * 0.065, vol: 0.04 });
+          });
+        },
+        tapStar() {
+          if (!canPlay("tstar", 65)) return;
+          const f = 680 + Math.random() * 440;
+          tone(f, 0.07, { type: "triangle", endFreq: f * 1.25, vol: 0.08 });
+        },
+      };
+    })();
+
+    soundBtn.addEventListener("pointerdown", (e) => e.stopPropagation());
+    soundBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      SFX.toggleMute();
+    });
+    document.addEventListener("visibilitychange", () => SFX.setHidden(document.hidden));
+
+    // =========================================================================
+    // ТАЙМИНГИ И ДАННЫЕ СЦЕНЫ
+    // =========================================================================
+    const LOAD_DURATION = 4.2;        // набор от 0% до 99%
+    const BREAK_GLITCH_SEC = 0.28;    // глитч перед рассыпанием
+    const SHATTER_FALL_SEC = 1.65;    // падение и оседание осколков внизу
+    const ASSEMBLE_2026_SEC = 1.75;   // сборка «2026»
+    const HOLD_2026_SEC = 2.2;        // пауза на «2026»
+    const MORPH_2027_SEC = 1.85;      // пересборка «2026» -> «2027»
+    const HOLD_2027_SEC = 1.9;        // пауза на «2027»
+    const GATHER_ORB_SEC = 1.55;      // закручивание «2027» в 3D-шар
+    const CHARGE_ORB_SEC = 0.65;      // разгон и сжатие перед стартом
+    const COMET_LAUNCH_SEC = 1.8;     // полет звезды-кометы вверх среди редких 0 и 1
+    const BINARY_PAUSE_SEC = 0.65;    // короткая пауза с падающими 0 и 1
+    const ITOGI_HOLD_SEC = 1.45;      // показ готового слова «ИТОГИ»
+    const ITOGI_ZOOM_OUT_SEC = 1.35;  // плавное отдаление «ИТОГИ» вглубь
+    const MOON_SCATTER_SEC = 1.3;     // рассыпание последней фразы на 0 и 1
+    const MOON_ASSEMBLE_SEC = 2.05;   // сборка Луны из 0 и 1
+    const MOON_BINARY_HOLD_SEC = 0.65;// пауза на Луне из 0 и 1 перед пикселизацией
+    const MOON_CELEBRATE_SEC = 6.2;   // космонавты + 8-bit салют перед закольцовкой
+    const FINAL_MORPH_SEC = 1.55;     // превращение Луны обратно в кольцо загрузчика 2027
+    const FINAL_LOAD_SEC = 2.85;      // загрузка «2027» до 100%
+
+    const LOVE_START_COUNT = 95;      // актуальное число слов «люблю»
+
+    const SHARD_GLYPHS = ["2", "0", "6", "#", "*", "+", ":", ".", "/", "|", "░", "▪"];
+    const RANDOM_SYMBOLS = "0123456789#$%&@*+=/?<>~^!;:";
+    const TAIL_GLYPHS = ["@", "#", "*", "✦", "+", ":", ".", "·", "2", "7"];
+    const BG_GLYPHS = ["0", "1", ".", "·"];
+
+    const PHRASE_FONT_FAMILY = 'ui-monospace, "SF Mono", Menlo, Consolas, "Roboto Mono", monospace';
+
+    // Все 7 фраз (с заменой на «самая хорошая девочка», без фразы про игру и с числом 95)
+    const PHRASES = [
+      {
+        lines: ["самая хорошая", "девочка"],
+        holdSec: 2.6,
+        isBig: false,
+        color: [228, 244, 255],
+        scrambleColor: [120, 215, 255],
+        glowColor: "135, 215, 255",
+        symbols: RANDOM_SYMBOLS,
+      },
+      {
+        lines: ["Арина)"],
+        holdSec: 2.4,
+        isBig: true,
+        color: [255, 198, 222],
+        scrambleColor: [255, 76, 132],
+        glowColor: "255, 76, 138",
+        symbols: "0123456789#$%&@*+♥✦",
+      },
+      {
+        lines: ["и да,", "я тебя люблю", "больше чем кс"],
+        holdSec: 3.1,
+        isBig: false,
+        color: [255, 226, 234],
+        scrambleColor: [255, 110, 152],
+        glowColor: "255, 115, 155",
+        symbols: "0123456789#$%&@*+=/?♥",
+      },
+      {
+        lines: ["на момент", "создания"],
+        holdSec: 2.2,
+        isBig: false,
+        color: [220, 238, 255],
+        scrambleColor: [115, 196, 255],
+        glowColor: "120, 200, 255",
+        symbols: RANDOM_SYMBOLS,
+      },
+      {
+        lines: ["в нашем чате слово", "люблю появилось", "всего 95 раз"],
+        holdSec: 3.4,
+        isBig: false,
+        color: [255, 214, 230],
+        scrambleColor: [255, 96, 148],
+        glowColor: "255, 102, 154",
+        symbols: "0123456789#$%&@*+♥",
+      },
+      {
+        lines: ["но в этом году", "оно прозвучит", "не одну тысячу раз"],
+        holdSec: 3.5,
+        isBig: false,
+        color: [255, 228, 206],
+        scrambleColor: [255, 128, 156],
+        glowColor: "255, 142, 158",
+        symbols: "0123456789#$%&@*+♥✦",
+      },
+      {
+        lines: ["я уверен, что", "когда-нибудь", "мы полетим на луну"],
+        holdSec: 3.1,
+        isBig: false,
+        color: [236, 244, 255],
+        scrambleColor: [176, 208, 255],
+        glowColor: "185, 212, 255",
+        symbols: "0123456789*+✦·",
+      },
+    ];
+
+    const DIGIT_FONT = {
+      "2": [
+        "  #####  ",
+        " ####### ",
+        "##     ##",
+        "##     ##",
+        "       ##",
+        "      ## ",
+        "    ###  ",
+        "  ###    ",
+        " ##      ",
+        "##       ",
+        "##       ",
+        "#########",
+        "#########",
+      ],
+      "0": [
+        "  #####  ",
+        " ####### ",
+        "##     ##",
+        "##     ##",
+        "##     ##",
+        "##     ##",
+        "##     ##",
+        "##     ##",
+        "##     ##",
+        "##     ##",
+        "##     ##",
+        " ####### ",
+        "  #####  ",
+      ],
+      "6": [
+        "  #####  ",
+        " ####### ",
+        "##     ##",
+        "##       ",
+        "##       ",
+        "#######  ",
+        "######## ",
+        "##     ##",
+        "##     ##",
+        "##     ##",
+        "##     ##",
+        " ####### ",
+        "  #####  ",
+      ],
+      "7": [
+        "#########",
+        "#########",
+        "      ###",
+        "      ## ",
+        "     ##  ",
+        "     ##  ",
+        "    ##   ",
+        "    ##   ",
+        "   ##    ",
+        "   ##    ",
+        "  ##     ",
+        "  ##     ",
+        "  ##     ",
+      ],
+    };
+
+    const CYR_FONT = {
+      "И": [
+        "##   ##",
+        "##   ##",
+        "##  ###",
+        "## ####",
+        "## # ##",
+        "#### ##",
+        "###  ##",
+        "##   ##",
+        "##   ##",
+      ],
+      "Т": [
+        "#######",
+        "#######",
+        "  ###  ",
+        "  ###  ",
+        "  ###  ",
+        "  ###  ",
+        "  ###  ",
+        "  ###  ",
+        "  ###  ",
+      ],
+      "О": [
+        " ##### ",
+        "#######",
+        "##   ##",
+        "##   ##",
+        "##   ##",
+        "##   ##",
+        "##   ##",
+        "#######",
+        " ##### ",
+      ],
+      "Г": [
+        "#######",
+        "#######",
+        "##     ",
+        "##     ",
+        "##     ",
+        "##     ",
+        "##     ",
+        "##     ",
+        "##     ",
+      ],
+    };
+
+    // Пиксель-арт спрайт ракеты (9×11)
+    const ROCKET_SPRITE = [
+      "....R....",
+      "...RRR...",
+      "...WWS...",
+      "..WWBWS..",
+      "..WBBBS..",
+      "..WWBWS..",
+      "..WWWWS..",
+      ".RWWWWSR.",
+      "RRWWWWSRR",
+      "R..GGG..R",
+      "...GGG...",
+    ];
+    const ROCKET_COLORS = {
+      R: "#ff4f7d",
+      W: "#f2f6ff",
+      S: "#bac7df",
+      B: "#6ee7ff",
+      G: "#6d7894",
+    };
+
+    // Пиксель-арт космонавт (6×8) — смотрит вправо (можно отзеркалить по X)
+    const ASTRO_SPRITE = [
+      ".WWWW.",
+      "WWVVVW",
+      "WWVVVW",
+      ".WWWW.",
+      "BWWWW.",
+      "BWAWW.",
+      ".W..W.",
+      ".S..S.",
+    ];
+
+    // Пиксель-арт флажок с розовым сердечком (8×10)
+    const FLAG_SPRITE = [
+      "PFFFFFFF",
+      "PFHHFHHF",
+      "PFHHHHHF",
+      "PFFHHHFF",
+      "PFFFHFFF",
+      "PFFFFFFF",
+      "P.......",
+      "P.......",
+      "P.......",
+      "P.......",
+    ];
+    const FLAG_COLORS = {
+      P: "#dce6f8",
+      F: "#f5f7ff",
+      H: "#ff4f87",
+    };
+
+    // Пиксельное сердечко (5×5)
+    const MINI_HEART_SPRITE = [
+      ".H.H.",
+      "HHHHH",
+      "HHHHH",
+      ".HHH.",
+      "..H..",
+    ];
+
+    // Палитра пиксель-арта Луны
+    const MOON_PIXEL_PALETTE = [
+      [25, 31, 50],
+      [52, 60, 84],
+      [86, 96, 118],
+      [124, 134, 152],
+      [168, 174, 186],
+      [212, 215, 222],
+      [246, 245, 236],
+    ];
+
+    // Палитры 8-bit салютов
+    const FIREWORK_PALETTES = [
+      ["#ff5c93", "#ff9ec2", "#ffe6f0"],
+      ["#ffd166", "#ffe999", "#fff7d6"],
+      ["#6ee7ff", "#b5f3ff", "#e8fbff"],
+      ["#c084fc", "#e9b5ff", "#ff85b3"],
+      ["#7bf1a8", "#c2f9d4", "#ffe066"],
+    ];
+
+    const MOON_GRID_SIZE = 24;
+
+    const DIGIT_W = 9;
+    const DIGIT_H = 13;
+    const DIGIT_GAP = 2;
+    const YEAR_COLS = DIGIT_W * 4 + DIGIT_GAP * 3;
+    const YEAR_ROWS = DIGIT_H;
+
+    const ITOGI_WORD = "ИТОГИ";
+    const CYR_W = 7;
+    const CYR_H = 9;
+    const CYR_GAP = 2;
+    const ITOGI_COLS = CYR_W * ITOGI_WORD.length + CYR_GAP * (ITOGI_WORD.length - 1);
+    const ITOGI_ROWS = CYR_H;
+
+    function buildYearCells(yearStr) {
+      const cells = [];
+      for (let d = 0; d < yearStr.length; d++) {
+        const glyph = DIGIT_FONT[yearStr[d]];
+        const colBase = d * (DIGIT_W + DIGIT_GAP);
+        for (let r = 0; r < DIGIT_H; r++) {
+          for (let c = 0; c < DIGIT_W; c++) {
+            if (glyph[r][c] === "#") {
+              cells.push({ r, c: colBase + c, digitIdx: d });
+            }
+          }
+        }
+      }
+      return cells;
+    }
+
+    function buildItogiCells() {
+      const cells = [];
+      for (let li = 0; li < ITOGI_WORD.length; li++) {
+        const glyph = CYR_FONT[ITOGI_WORD[li]];
+        const colBase = li * (CYR_W + CYR_GAP);
+        for (let r = 0; r < CYR_H; r++) {
+          for (let c = 0; c < CYR_W; c++) {
+            if (glyph[r][c] === "#") {
+              cells.push({ r, c: colBase + c, letterIdx: li });
+            }
+          }
+        }
+      }
+      return cells;
+    }
+
+    function buildPixelMoonBlueprint() {
+      const N = MOON_GRID_SIZE;
+      const half = N / 2;
+      const maxR = half - 0.18;
+
+      let lx = -0.46, ly = -0.26, lz = 0.85;
+      const lLen = Math.hypot(lx, ly, lz);
+      lx /= lLen; ly /= lLen; lz /= lLen;
+
+      const maria = [
+        { u: -0.28, v: -0.34, r: 0.38, str: 0.40 },
+        { u: -0.58, v:  0.04, r: 0.34, str: 0.36 },
+        { u: -0.18, v:  0.22, r: 0.24, str: 0.26 },
+        { u:  0.24, v: -0.24, r: 0.27, str: 0.38 },
+        { u:  0.38, v:  0.08, r: 0.28, str: 0.36 },
+        { u:  0.64, v: -0.22, r: 0.16, str: 0.42 },
+      ];
+
+      const craters = [
+        { u: -0.14, v:  0.56, r: 0.17 },
+        { u: -0.26, v:  0.02, r: 0.13 },
+        { u:  0.04, v: -0.60, r: 0.13 },
+        { u:  0.22, v:  0.46, r: 0.15 },
+        { u: -0.50, v:  0.42, r: 0.12 },
+        { u: -0.02, v: -0.08, r: 0.10 },
+      ];
+
+      const cells = [];
+
+      for (let row = 0; row < N; row++) {
+        for (let col = 0; col < N; col++) {
+          const dx = (col + 0.5) - half;
+          const dy = (row + 0.5) - half;
+          if (dx * dx + dy * dy > maxR * maxR) continue;
+
+          const u = dx / half;
+          const v = dy / half;
+          const r2 = Math.min(0.999, u * u + v * v);
+          const z = Math.sqrt(1 - r2);
+
+          const ndotl = Math.max(0, u * lx + v * ly + z * lz);
+          let val = 0.08 + 0.92 * Math.pow(ndotl, 0.68);
+
+          let mariaDrop = 0;
+          for (let m = 0; m < maria.length; m++) {
+            const mr = maria[m];
+            const d = Math.hypot(u - mr.u, v - mr.v);
+            if (d < mr.r) {
+              const t = 1 - d / mr.r;
+              mariaDrop = Math.max(mariaDrop, t * t * (3 - 2 * t) * mr.str);
+            }
+          }
+          val -= mariaDrop;
+
+          for (let c = 0; c < craters.length; c++) {
+            const cr = craters[c];
+            const cdx = u - cr.u;
+            const cdy = v - cr.v;
+            const d = Math.hypot(cdx, cdy);
+            if (d < cr.r * 0.72) {
+              const side = (cdx * lx + cdy * ly) / Math.max(0.01, cr.r);
+              val -= 0.24 - side * 0.12;
+            } else if (d < cr.r * 1.18) {
+              const side = (cdx * lx + cdy * ly) / Math.max(0.01, cr.r);
+              val += 0.13 + side * 0.10;
+            }
+          }
+
+          const bayer = (((row & 1) * 2 + (col & 1)) - 1.5) * 0.028;
+          val = Math.max(0, Math.min(0.999, val + bayer));
+
+          const shadeIdx = Math.min(
+            MOON_PIXEL_PALETTE.length - 1,
+            Math.max(0, Math.floor(val * MOON_PIXEL_PALETTE.length))
+          );
+          const rgb = MOON_PIXEL_PALETTE[shadeIdx];
+
+          cells.push({
+            col,
+            row,
+            u,
+            v,
+            shadeIdx,
+            r: rgb[0],
+            g: rgb[1],
+            b: rgb[2],
+          });
+        }
+      }
+
+      return cells;
+    }
+
+    const CELLS_2026 = buildYearCells("2026");
+    const CELLS_2027 = buildYearCells("2027");
+    const CELLS_ITOGI = buildItogiCells();
+    const PIXEL_MOON_BLUEPRINT = buildPixelMoonBlueprint();
+
+    // Карта верхних рядов пикселей Луны для точной посадки ракеты, космонавтов и флага
+    const MOON_TOP_ROW = new Array(MOON_GRID_SIZE).fill(MOON_GRID_SIZE);
+    for (const c of PIXEL_MOON_BLUEPRINT) {
+      if (c.row < MOON_TOP_ROW[c.col]) MOON_TOP_ROW[c.col] = c.row;
+    }
+
+    let state = "LOADING";
+    let stateStartMs = performance.now();
+    let prevNowMs = stateStartMs;
+    let progress = 0;
+
+    let viewW = 0, viewH = 0, dpr = 1;
+    let cx = 0, cy = 0, radius = 100;
+    let yearCellW = 10, yearCellH = 14, yearFontSize = 13, yearOx = 0, yearOy = 0;
+    let itogiCellW = 10, itogiCellH = 14, itogiFontSize = 12, itogiOx = 0, itogiOy = 0;
+    let orbBaseRadius = 46;
+    let moonRadius = 115;
+
+    const orb = {
+      x: 0, y: 0, prevX: 0, prevY: 0, startX: 0, startY: 0,
+      r: 46, rotY: 0, rotX: 0.25, flash: 0,
+    };
+
+    const bgDust = [];
+    const shards = [];
+    const looseSparks = [];
+    const yearParticles = [];
+    const cometTail = [];
+    const shockRings = [];
+    const flashStrips = [];
+
+    const sparseBinary = [];
+    const SPARSE_BINARY_COUNT = 54;
+    let sparseBinaryAlpha = 0;
+
+    const itogiQueue = [];
+    const itogiParticles = [];
+    let itogiNextIdx = 0;
+    let itogiFinishFlash = 0;
+    let lastCompletedLetter = -1;
+
+    const phraseLetters = [];
+    let currentPhraseIdx = -1;
+    let currentPhraseFont = 28;
+    let phraseFlash = 0;
+
+    // Пиксельная Луна + мигающие звезды из 1 и 0
+    const moonCells = [];
+    let moonPixelizedCount = 0;
+    let moonCompleteFlash = 0;
+
+    const BINARY_STAR_COUNT = 130;
+    const binaryStars = [];
+    let binaryStarsAlpha = 0;
+
+    // Пиксельная ракета, флажок, два космонавта, 8-bit салюты и счётчик «люблю: 95 → ∞»
+    const rocket = {
+      phase: "HIDDEN",
+      t: 0,
+      x: 0,
+      y: 0,
+      angle: 0,
+      thrusterOn: false,
+      exhaustAccum: 0,
+      flagPop: 0,
+      flagStarted: false,
+    };
+
+    const astronauts = {
+      phase: "HIDDEN", // HIDDEN -> WALKING -> TOGETHER
+      t: 0,
+      a1HopCount: -1,
+      a2HopCount: -1,
+      heartPop: 0,
+      heartSoundDone: false,
+      celebrateTimer: 0,
+      ambientHeartTimer: 0,
+    };
+
+    const pixelFx = [];
+    const fwRockets = [];
+    const fwParticles = [];
+    let fwAutoTimer = 0;
+
+    const loveCounter = {
+      phase: "HIDDEN", // HIDDEN -> SHOW_START -> RAMPING -> GLITCH -> INFINITY
+      t: 0,
+      alpha: 0,
+      value: LOVE_START_COUNT,
+      lastShownInt: LOVE_START_COUNT,
+      glitchFlash: 0,
+      infinityFlash: 0,
+      boost: 0,
+    };
+
+    // Закольцовка в «2027 — 100%»
+    const finalMorphParticles = [];
+    let finalProgress = 0;
+    let finalReadyFlash = 0;
+
+    let hold2027Flash = 0;
+    let tailSpawnAccum = 0;
+    let skyParallaxSpeed = 0;
+
+    function randomSym(pool = RANDOM_SYMBOLS) {
+      return pool[Math.floor(Math.random() * pool.length)];
+    }
+
+    function randomBit() {
+      return Math.random() < 0.5 ? "0" : "1";
+    }
+
+    function easeInOutCubic(u) {
+      return u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+    }
+
+    function easeOutCubic(u) {
+      return 1 - Math.pow(1 - u, 3);
+    }
+
+    function easeOutBack(u) {
+      const c1 = 1.70158;
+      const c3 = c1 + 1;
+      return 1 + c3 * Math.pow(u - 1, 3) + c1 * Math.pow(u - 1, 2);
+    }
+
+    function easeInCubic(u) {
+      return u * u * u;
+    }
+
+    function lerp(a, b, t) {
+      return a + (b - a) * t;
+    }
+
+    function lerpAngle(a, b, t) {
+      let diff = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
+      if (diff < -Math.PI) diff += Math.PI * 2;
+      return a + diff * t;
+    }
+
+    function formatSpacedInt(n) {
+      return String(Math.floor(n)).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+    }
+
+    function cellToScreen(r, c) {
+      return {
+        x: yearOx + (c + 0.5) * yearCellW,
+        y: yearOy + (r + 0.5) * yearCellH,
+      };
+    }
+
+    function itogiCellToScreen(r, c) {
+      return {
+        x: itogiOx + (c + 0.5) * itogiCellW,
+        y: itogiOy + (r + 0.5) * itogiCellH,
+      };
+    }
+
+    function getMoonGridMetrics(nowSec) {
+      const floatY = (state === "MOON_HOLD" || state === "FINAL_MORPH") ? Math.sin(nowSec * 0.72) * 3.5 : 0;
+      const pxSize = Math.max(6, Math.floor((moonRadius * 2) / MOON_GRID_SIZE));
+      const totalSize = pxSize * MOON_GRID_SIZE;
+      const left = Math.round((viewW - totalSize) / 2);
+      const top = Math.round((viewH - totalSize) / 2 + floatY);
+      return {
+        pxSize,
+        totalSize,
+        left,
+        top,
+        cx: left + totalSize / 2,
+        cy: top + totalSize / 2,
+      };
+    }
+
+    function getMoonSurfaceY(m, col) {
+      const clamped = Math.max(0, Math.min(MOON_GRID_SIZE - 1, Math.round(col)));
+      const row = MOON_TOP_ROW[clamped];
+      return m.top + (row < MOON_GRID_SIZE ? row : 0) * m.pxSize;
+    }
+
+    function initBgDust() {
+      bgDust.length = 0;
+      for (let i = 0; i < 42; i++) {
+        bgDust.push({
+          x: Math.random() * viewW,
+          y: Math.random() * viewH,
+          vy: 10 + Math.random() * 18,
+          ch: BG_GLYPHS[Math.floor(Math.random() * BG_GLYPHS.length)],
+          size: 8 + Math.random() * 5,
+          phase: Math.random() * Math.PI * 2,
+          depth: 0.5 + Math.random() * 1.2,
+        });
+      }
+    }
+
+    function makeSparseBit(randomY) {
+      return {
+        x: 12 + Math.random() * Math.max(20, viewW - 24),
+        y: randomY ? Math.random() * viewH : -10 - Math.random() * 90,
+        vy: 20 + Math.random() * 28,
+        vx: (Math.random() - 0.5) * 4,
+        bit: randomBit(),
+        size: 8.5 + Math.random() * 3.5,
+        alpha: 0.28 + Math.random() * 0.42,
+        phase: Math.random() * Math.PI * 2,
+        flipTimer: 0.5 + Math.random() * 1.6,
+      };
+    }
+
+    function initSparseBinary() {
+      sparseBinary.length = 0;
+      for (let i = 0; i < SPARSE_BINARY_COUNT; i++) {
+        sparseBinary.push(makeSparseBit(true));
+      }
+    }
+
+    function initBinaryStars() {
+      binaryStars.length = 0;
+      for (let i = 0; i < BINARY_STAR_COUNT; i++) {
+        const isBright = Math.random() < 0.16;
+        const isSharpBlinker = Math.random() < 0.36;
+        binaryStars.push({
+          nx: Math.random(),
+          ny: Math.random(),
+          bit: randomBit(),
+          size: isBright ? (11.5 + Math.random() * 3.5) : (7.5 + Math.random() * 3.5),
+          baseAlpha: isBright ? (0.72 + Math.random() * 0.28) : (0.28 + Math.random() * 0.42),
+          speed: isSharpBlinker ? (2.2 + Math.random() * 2.8) : (0.9 + Math.random() * 1.7),
+          phase: Math.random() * Math.PI * 2,
+          sharp: isSharpBlinker,
+          bright: isBright,
+          warmTint: Math.random() < 0.25,
+          flipTimer: 0.9 + Math.random() * 3.2,
+          tapFlare: 0,
+        });
+      }
+    }
+
+    function layoutPhraseLetters(phrase) {
+      const lines = phrase.lines;
+      const maxBoxW = Math.min(viewW * 0.88, 680);
+      const maxBoxH = Math.min(viewH * 0.56, 380);
+      const lineGap = 1.38;
+
+      let fontSize = phrase.isBig
+        ? Math.min(78, viewW * 0.19)
+        : Math.min(44, viewW * 0.092);
+
+      ctx.save();
+      ctx.font = `700 ${fontSize.toFixed(1)}px ${PHRASE_FONT_FAMILY}`;
+      let maxLineW = 0;
+      for (const line of lines) {
+        maxLineW = Math.max(maxLineW, ctx.measureText(line).width);
+      }
+      if (maxLineW > maxBoxW && maxLineW > 0) {
+        fontSize *= maxBoxW / maxLineW;
+      }
+      const totalH = lines.length * fontSize * lineGap;
+      if (totalH > maxBoxH && totalH > 0) {
+        fontSize *= maxBoxH / totalH;
+      }
+      fontSize = Math.max(16, fontSize);
+
+      ctx.font = `700 ${fontSize.toFixed(1)}px ${PHRASE_FONT_FAMILY}`;
+      const lh = fontSize * lineGap;
+      const startY = viewH / 2 - ((lines.length - 1) * lh) / 2;
+      const slots = [];
+      let order = 0;
+
+      for (let li = 0; li < lines.length; li++) {
+        const line = lines[li];
+        const lineW = ctx.measureText(line).width;
+        const leftX = viewW / 2 - lineW / 2;
+        const y = startY + li * lh;
+
+        for (let ci = 0; ci < line.length; ci++) {
+          const ch = line[ci];
+          if (ch === " ") continue;
+          const beforeW = ctx.measureText(line.slice(0, ci)).width;
+          const charW = ctx.measureText(ch).width;
+          slots.push({
+            ch,
+            x: leftX + beforeW + charW / 2,
+            y,
+            order: order++,
+          });
+        }
+      }
+      ctx.restore();
+
+      return { fontSize, slots };
+    }
+
+    function resize() {
+      dpr = Math.min(window.devicePixelRatio || 1, 3);
+      viewW = window.innerWidth;
+      viewH = window.innerHeight;
+
+      canvas.width = Math.round(viewW * dpr);
+      canvas.height = Math.round(viewH * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      offCanvas.width = Math.max(1, Math.ceil(viewW));
+      offCanvas.height = Math.max(1, Math.ceil(viewH));
+
+      radius = Math.max(76, Math.min(138, Math.min(viewW, viewH) * 0.27));
+      cx = viewW / 2;
+      cy = viewH * 0.41;
+
+      const errTop = Math.min(viewH - 165, cy + radius + 34);
+      document.documentElement.style.setProperty("--error-top", `${Math.round(errTop)}px`);
+
+      const padX = Math.max(16, viewW * 0.06);
+      const padY = Math.max(24, viewH * 0.14);
+      const yearAspect = 1.46;
+      const maxW = (viewW - padX * 2) / YEAR_COLS;
+      const maxH = (viewH - padY * 2) / (YEAR_ROWS * yearAspect);
+      yearCellW = Math.min(20, Math.min(maxW, maxH));
+      yearCellH = yearCellW * yearAspect;
+      yearFontSize = Math.max(9, yearCellW * 1.45);
+      yearOx = (viewW - YEAR_COLS * yearCellW) / 2;
+      yearOy = (viewH - YEAR_ROWS * yearCellH) / 2;
+
+      const itogiPadX = Math.max(14, viewW * 0.055);
+      const itogiAspect = 1.44;
+      const iMaxW = (viewW - itogiPadX * 2) / ITOGI_COLS;
+      const iMaxH = (viewH - padY * 2) / (ITOGI_ROWS * itogiAspect);
+      itogiCellW = Math.min(19, Math.min(iMaxW, iMaxH));
+      itogiCellH = itogiCellW * itogiAspect;
+      itogiFontSize = Math.max(8.5, itogiCellW * 1.42);
+      itogiOx = (viewW - ITOGI_COLS * itogiCellW) / 2;
+      itogiOy = (viewH - ITOGI_ROWS * itogiCellH) / 2;
+
+      orbBaseRadius = Math.max(32, Math.min(62, Math.min(viewW, viewH) * 0.115));
+      moonRadius = Math.max(84, Math.min(156, Math.min(viewW * 0.32, viewH * 0.24)));
+
+      if (bgDust.length === 0) initBgDust();
+      if (sparseBinary.length === 0) initSparseBinary();
+      if (binaryStars.length === 0) initBinaryStars();
+
+      if ((state === "PHRASE_MORPH" || state === "PHRASE_HOLD") && currentPhraseIdx >= 0) {
+        const lay = layoutPhraseLetters(PHRASES[currentPhraseIdx]);
+        currentPhraseFont = lay.fontSize;
+        for (let i = 0; i < phraseLetters.length && i < lay.slots.length; i++) {
+          phraseLetters[i].tx = lay.slots[i].x;
+          phraseLetters[i].ty = lay.slots[i].y;
+          phraseLetters[i].targetFont = lay.fontSize;
+          if (state === "PHRASE_HOLD") {
+            phraseLetters[i].x = lay.slots[i].x;
+            phraseLetters[i].y = lay.slots[i].y;
+          }
+        }
+      }
+    }
+
+    window.addEventListener("resize", resize);
+    if (tg && tg.onEvent) tg.onEvent("viewportChanged", resize);
+    resize();
+
+    function spawnPixelHeart(x, y, count = 1) {
+      for (let k = 0; k < count; k++) {
+        pixelFx.push({
+          kind: "heart",
+          x: x + (Math.random() - 0.5) * 28,
+          y: y + (Math.random() - 0.5) * 14,
+          vx: (Math.random() - 0.5) * 52,
+          vy: -(38 + Math.random() * 68),
+          size: 2.2 + Math.random() * 1.4,
+          color: Math.random() < 0.5 ? "#ff5c93" : "#ff9ec2",
+          age: 0,
+          life: 1.0 + Math.random() * 0.65,
+        });
+      }
+    }
+
+    // 8-bit салют: запуск ракеты в указанную точку неба
+    function launchFirework(targetX, targetY) {
+      const palette = FIREWORK_PALETTES[Math.floor(Math.random() * FIREWORK_PALETTES.length)];
+      const startX = targetX + (Math.random() - 0.5) * 90;
+      const startY = viewH + 14;
+      fwRockets.push({
+        sx: startX,
+        sy: startY,
+        x: startX,
+        y: startY,
+        tx: targetX,
+        ty: targetY,
+        age: 0,
+        dur: 0.42 + Math.random() * 0.24,
+        palette,
+      });
+      SFX.fireworkLaunch();
+    }
+
+    function burstFirework(x, y, palette) {
+      const count = 26 + Math.floor(Math.random() * 12);
+      for (let i = 0; i < count; i++) {
+        const ang = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.22;
+        const speed = 55 + Math.random() * 165;
+        const isBinary = i % 3 === 0;
+        fwParticles.push({
+          x,
+          y,
+          vx: Math.cos(ang) * speed,
+          vy: Math.sin(ang) * speed,
+          color: palette[Math.floor(Math.random() * palette.length)],
+          isBinary,
+          bit: randomBit(),
+          size: isBinary ? (8 + Math.random() * 4) : (3.2 + Math.random() * 2.8),
+          age: 0,
+          life: 0.72 + Math.random() * 0.52,
+        });
+      }
+      SFX.fireworkBurst();
+    }
+
+    function updateAndDrawFireworks(dt, nowSec, autoInterval) {
+      if (autoInterval > 0) {
+        fwAutoTimer -= dt;
+        if (fwAutoTimer <= 0) {
+          fwAutoTimer = autoInterval * (0.72 + Math.random() * 0.58);
+          const side = Math.random() < 0.5 ? 0 : 1;
+          const tx = side === 0
+            ? viewW * (0.12 + Math.random() * 0.26)
+            : viewW * (0.62 + Math.random() * 0.26);
+          const ty = viewH * (0.12 + Math.random() * 0.26);
+          launchFirework(tx, ty);
+        }
+      }
+
+      // Летящие ракеты салюта
+      for (let i = fwRockets.length - 1; i >= 0; i--) {
+        const r = fwRockets[i];
+        r.age += dt;
+        const u = Math.min(1, r.age / r.dur);
+        const e = easeOutCubic(u);
+        r.x = lerp(r.sx, r.tx, e);
+        r.y = lerp(r.sy, r.ty, e);
+
+        ctx.fillStyle = r.palette[2];
+        ctx.fillRect(r.x - 2, r.y - 2, 4, 4);
+        ctx.fillStyle = r.palette[0];
+        ctx.fillRect(r.x - 1.5, r.y + 4, 3, 5);
+
+        if (u >= 1) {
+          burstFirework(r.tx, r.ty, r.palette);
+          fwRockets.splice(i, 1);
+        }
+      }
+
+      // Разлетающиеся пиксели, 0 и 1 салюта
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      for (let i = fwParticles.length - 1; i >= 0; i--) {
+        const p = fwParticles[i];
+        p.age += dt;
+        if (p.age >= p.life) {
+          fwParticles.splice(i, 1);
+          continue;
+        }
+        p.vy += 125 * dt;
+        p.vx *= Math.pow(0.955, dt * 60);
+        p.vy *= Math.pow(0.96, dt * 60);
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+
+        const u = p.age / p.life;
+        const blink = u > 0.65 && Math.floor(nowSec * 22 + i) % 2 === 0 ? 0.35 : 1;
+        const alpha = Math.pow(1 - u, 1.35) * blink;
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = p.color;
+        if (p.isBinary) {
+          ctx.font = `700 ${p.size.toFixed(1)}px ui-monospace, "SF Mono", Menlo, Consolas, monospace`;
+          ctx.fillText(p.bit, p.x, p.y);
+        } else {
+          const sz = p.size * (1 - u * 0.3);
+          ctx.fillRect(p.x - sz / 2, p.y - sz / 2, sz, sz);
+        }
+        ctx.restore();
+      }
+    }
+
+    // Интерактив на финальных экранах
+    canvas.addEventListener("pointerdown", (e) => {
+      const px = e.clientX;
+      const py = e.clientY;
+
+      if (state === "FINAL_COMPLETE") {
+        burstFirework(px, py, FIREWORK_PALETTES[Math.floor(Math.random() * FIREWORK_PALETTES.length)]);
+        spawnPixelHeart(px, py, 2);
+        if (tg && tg.HapticFeedback) {
+          tg.HapticFeedback.impactOccurred("light");
+        }
+        return;
+      }
+
+      if (state !== "MOON_HOLD") return;
+      const m = getMoonGridMetrics(performance.now() / 1000);
+      const hitRad = Math.max(54, moonRadius * 0.56);
+
+      let hitMoon = false;
+      for (let i = 0; i < moonCells.length; i++) {
+        const cell = moonCells[i];
+        const cxCell = m.left + (cell.col + 0.5) * m.pxSize;
+        const cyCell = m.top + (cell.row + 0.5) * m.pxSize;
+        const d = Math.hypot(cxCell - px, cyCell - py);
+        if (d < hitRad) {
+          hitMoon = true;
+          cell.revertTimer = 0.28 + (d / hitRad) * 0.52 + Math.random() * 0.16;
+          cell.bit = randomBit();
+        }
+      }
+
+      for (let i = 0; i < binaryStars.length; i++) {
+        const s = binaryStars[i];
+        const d = Math.hypot(s.nx * viewW - px, s.ny * viewH - py);
+        if (d < 165) {
+          s.tapFlare = 1 - d / 165;
+          s.bit = s.bit === "0" ? "1" : "0";
+        }
+      }
+
+      if (loveCounter.phase === "SHOW_START") {
+        loveCounter.phase = "RAMPING";
+        loveCounter.t = 0;
+        loveCounter.boost += 0.35;
+      } else if (loveCounter.phase === "RAMPING") {
+        loveCounter.boost += 0.55;
+      }
+
+      if (astronauts.phase === "TOGETHER" && !hitMoon) {
+        burstFirework(px, py, FIREWORK_PALETTES[Math.floor(Math.random() * FIREWORK_PALETTES.length)]);
+      } else if (hitMoon || loveCounter.phase === "INFINITY") {
+        spawnPixelHeart(px, py, 2);
+        SFX.tapStar();
+      } else {
+        SFX.tapStar();
+      }
+
+      if (tg && tg.HapticFeedback) {
+        tg.HapticFeedback.impactOccurred("light");
+      }
+    });
+
+    function computeLoadProgress(t) {
+      const u = Math.max(0, Math.min(1, t / LOAD_DURATION));
+      if (u < 0.58) {
+        const k = u / 0.58;
+        return 0.84 * (1 - Math.pow(1 - k, 2.2));
+      }
+      if (u < 0.84) {
+        const k = (u - 0.58) / 0.26;
+        return 0.84 + 0.13 * (1 - Math.pow(1 - k, 1.8));
+      }
+      const k = (u - 0.84) / 0.16;
+      return Math.min(0.99, 0.97 + 0.02 * k);
+    }
+
+    // Кривая финального загрузчика 2027: уверенно до 99%, пауза на секунду напряжения -> 100%!
+    function computeFinal2027Progress(t) {
+      const u = Math.max(0, Math.min(1, t / FINAL_LOAD_SEC));
+      if (u < 0.72) {
+        return 0.99 * (1 - Math.pow(1 - u / 0.72, 2.1));
+      }
+      if (u < 0.88) {
+        return 0.99;
+      }
+      const k = (u - 0.88) / 0.12;
+      return 0.99 + 0.01 * k;
+    }
+
+    function drawLoader(targetCtx, prog, nowSec, mode, glitchAmount) {
+      const isErr = mode === "ERROR" || mode === "BREAKING";
+      const isFinal = mode === "FINAL_2027" || mode === "FINAL_READY";
+      const isReady = mode === "FINAL_READY";
+
+      const jitterX = glitchAmount > 0 ? (Math.random() - 0.5) * 14 * glitchAmount : 0;
+      const jitterY = glitchAmount > 0 ? (Math.random() - 0.5) * 6 * glitchAmount : 0;
+
+      const x0 = cx + jitterX;
+      const y0 = cy + jitterY;
+      const startAng = -Math.PI / 2;
+      const endAng = startAng + Math.PI * 2 * Math.min(1, prog);
+
+      targetCtx.save();
+
+      // Фоновое свечение за кругом
+      const glowGrad = targetCtx.createRadialGradient(x0, y0, radius * 0.25, x0, y0, radius * 1.55);
+      if (isFinal) {
+        const pulse = isReady ? (0.24 + 0.06 * Math.sin(nowSec * 2.5) + finalReadyFlash * 0.25) : 0.18;
+        glowGrad.addColorStop(0, `rgba(255, 168, 120, ${pulse.toFixed(3)})`);
+        glowGrad.addColorStop(0.55, `rgba(255, 92, 152, ${(pulse * 0.48).toFixed(3)})`);
+      } else if (isErr) {
+        glowGrad.addColorStop(0, "rgba(255, 42, 85, 0.16)");
+      } else {
+        glowGrad.addColorStop(0, "rgba(110, 220, 255, 0.12)");
+      }
+      glowGrad.addColorStop(1, "rgba(5, 5, 8, 0)");
+      targetCtx.fillStyle = glowGrad;
+      targetCtx.beginPath();
+      targetCtx.arc(x0, y0, radius * 1.55, 0, Math.PI * 2);
+      targetCtx.fill();
+
+      // Внешнее пунктирное кольцо
+      targetCtx.save();
+      targetCtx.translate(x0, y0);
+      targetCtx.rotate(isErr ? nowSec * 0.08 : (isReady ? nowSec * 0.28 : nowSec * 0.45));
+      targetCtx.setLineDash([4, 9]);
+      targetCtx.strokeStyle = isFinal
+        ? "rgba(255, 198, 130, 0.34)"
+        : (isErr ? "rgba(255, 65, 102, 0.28)" : "rgba(140, 210, 255, 0.22)");
+      targetCtx.lineWidth = 1.2;
+      targetCtx.beginPath();
+      targetCtx.arc(0, 0, radius + 14, 0, Math.PI * 2);
+      targetCtx.stroke();
+      targetCtx.restore();
+
+      // 60 делений по окружности
+      const ticks = 60;
+      const litTicks = isReady ? ticks : Math.floor(prog * ticks);
+      for (let i = 0; i < ticks; i++) {
+        const ang = startAng + (i / ticks) * Math.PI * 2;
+        const isMajor = i % 5 === 0;
+        const rIn = radius - (isMajor ? 15 : 11);
+        const rOut = radius - 6;
+        const lit = i <= litTicks;
+
+        targetCtx.beginPath();
+        targetCtx.moveTo(x0 + Math.cos(ang) * rIn, y0 + Math.sin(ang) * rIn);
+        targetCtx.lineTo(x0 + Math.cos(ang) * rOut, y0 + Math.sin(ang) * rOut);
+        if (lit) {
+          targetCtx.strokeStyle = isFinal
+            ? "rgba(255, 214, 152, 0.88)"
+            : (isErr ? "rgba(255, 72, 106, 0.85)" : "rgba(175, 232, 255, 0.78)");
+        } else {
+          targetCtx.strokeStyle = "rgba(90, 96, 118, 0.28)";
+        }
+        targetCtx.lineWidth = isMajor ? 1.8 : 1.1;
+        targetCtx.stroke();
+      }
+
+      // Базовый трек
+      targetCtx.beginPath();
+      targetCtx.arc(x0, y0, radius, 0, Math.PI * 2);
+      targetCtx.strokeStyle = "rgba(255, 255, 255, 0.08)";
+      targetCtx.lineWidth = 5;
+      targetCtx.stroke();
+
+      // Активная дуга прогресса
+      const arcGrad = targetCtx.createLinearGradient(x0 - radius, y0 - radius, x0 + radius, y0 + radius);
+      if (isFinal) {
+        arcGrad.addColorStop(0, "#ffd166");
+        arcGrad.addColorStop(0.52, "#ff85b3");
+        arcGrad.addColorStop(1, "#fff2c2");
+      } else if (isErr) {
+        arcGrad.addColorStop(0, "#ff2a55");
+        arcGrad.addColorStop(1, "#ff7a90");
+      } else {
+        arcGrad.addColorStop(0, "#6de0ff");
+        arcGrad.addColorStop(0.55, "#b7f0ff");
+        arcGrad.addColorStop(1, "#ffffff");
+      }
+
+      targetCtx.save();
+      targetCtx.beginPath();
+      if (isReady) {
+        targetCtx.arc(x0, y0, radius, 0, Math.PI * 2);
+      } else {
+        targetCtx.arc(x0, y0, radius, startAng, endAng);
+      }
+      targetCtx.strokeStyle = arcGrad;
+      targetCtx.lineWidth = isReady ? 5.8 : 5.2;
+      targetCtx.lineCap = "round";
+      targetCtx.shadowColor = isFinal
+        ? "rgba(255, 165, 130, 0.85)"
+        : (isErr ? "rgba(255, 42, 85, 0.75)" : "rgba(115, 225, 255, 0.65)");
+      targetCtx.shadowBlur = isReady ? 18 : 14;
+      targetCtx.stroke();
+
+      if (!isReady) {
+        const tipX = x0 + Math.cos(endAng) * radius;
+        const tipY = y0 + Math.sin(endAng) * radius;
+        targetCtx.beginPath();
+        targetCtx.arc(tipX, tipY, 3.6, 0, Math.PI * 2);
+        targetCtx.fillStyle = "#ffffff";
+        targetCtx.fill();
+      }
+      targetCtx.restore();
+
+      // Верхняя подпись
+      const smallFont = Math.max(10, Math.round(radius * 0.105));
+      targetCtx.textAlign = "center";
+      targetCtx.textBaseline = "middle";
+      targetCtx.font = `600 ${smallFont}px ui-monospace, "SF Mono", Menlo, Consolas, monospace`;
+      if (isReady) {
+        targetCtx.fillStyle = "rgba(255, 222, 152, 0.94)";
+        targetCtx.fillText("SYSTEM READY", x0, y0 - radius * 0.42);
+      } else if (isFinal) {
+        targetCtx.fillStyle = "rgba(255, 186, 206, 0.88)";
+        targetCtx.fillText("LOADING YEAR", x0, y0 - radius * 0.42);
+      } else {
+        targetCtx.fillStyle = isErr ? "rgba(255, 90, 120, 0.85)" : "rgba(148, 165, 190, 0.75)";
+        targetCtx.fillText(isErr ? "SYSTEM FAILURE" : "LOADING YEAR", x0, y0 - radius * 0.42);
+      }
+
+      // Центральные цифры года: 2026 в начале, 2027 в финальной закольцовке
+      const yearFont = Math.max(32, Math.round(radius * 0.46));
+      targetCtx.font = `800 ${yearFont}px ui-monospace, "SF Mono", Menlo, Consolas, monospace`;
+      const yearText = isFinal
+        ? "2027"
+        : (glitchAmount > 0.6 && Math.random() < 0.35 ? "20#6" : "2026");
+
+      if (glitchAmount > 0.08) {
+        const shift = 3 + glitchAmount * 6;
+        targetCtx.fillStyle = "rgba(255, 36, 86, 0.75)";
+        targetCtx.fillText(yearText, x0 - shift, y0 + 1);
+        targetCtx.fillStyle = "rgba(64, 224, 255, 0.75)";
+        targetCtx.fillText(yearText, x0 + shift, y0 - 1);
+      }
+
+      targetCtx.save();
+      targetCtx.shadowColor = isFinal
+        ? "rgba(255, 182, 118, 0.72)"
+        : (isErr ? "rgba(255, 42, 85, 0.55)" : "rgba(140, 230, 255, 0.35)");
+      targetCtx.shadowBlur = isReady ? 18 : 12;
+      targetCtx.fillStyle = isFinal ? "#fff6e6" : (isErr ? "#ffe8ee" : "#f5f7fc");
+      targetCtx.fillText(yearText, x0, y0);
+      targetCtx.restore();
+
+      // Нижний счётчик процентов
+      const pctFont = Math.max(13, Math.round(radius * 0.145));
+      targetCtx.font = `700 ${pctFont}px ui-monospace, "SF Mono", Menlo, Consolas, monospace`;
+      if (isReady) {
+        targetCtx.fillStyle = "#ffe08a";
+        targetCtx.fillText("100%  OK", x0, y0 + radius * 0.43);
+      } else if (isFinal) {
+        const pct = Math.min(100, Math.floor(prog * 100));
+        targetCtx.fillStyle = "rgba(255, 206, 178, 0.94)";
+        targetCtx.fillText(`${pct}%`, x0, y0 + radius * 0.43);
+      } else if (isErr) {
+        const pct = Math.min(99, Math.floor(prog * 100));
+        const blink = Math.floor(nowSec * 3.5) % 2 === 0;
+        targetCtx.fillStyle = blink ? "#ff4769" : "rgba(255, 71, 105, 0.45)";
+        targetCtx.fillText(`${pct}%  ERR`, x0, y0 + radius * 0.43);
+      } else {
+        const pct = Math.min(99, Math.floor(prog * 100));
+        targetCtx.fillStyle = "rgba(180, 232, 255, 0.9)";
+        targetCtx.fillText(`${pct}%`, x0, y0 + radius * 0.43);
+      }
+
+      if (mode === "BREAKING") {
+        targetCtx.strokeStyle = "rgba(255, 235, 240, 0.75)";
+        targetCtx.lineWidth = 1.4;
+        for (let c = 0; c < 6; c++) {
+          const baseAng = (c / 6) * Math.PI * 2 + 0.3;
+          targetCtx.beginPath();
+          targetCtx.moveTo(x0, y0);
+          for (let s = 1; s <= 4; s++) {
+            const curR = (radius * 1.15 * s) / 4;
+            const a = baseAng + (Math.random() - 0.5) * 0.25;
+            targetCtx.lineTo(x0 + Math.cos(a) * curR, y0 + Math.sin(a) * curR);
+          }
+          targetCtx.stroke();
+        }
+      }
+
+      targetCtx.restore();
+    }
+
+    // 1) Рассыпание круга, «2026» и кнопки «Обновить»
+    function triggerShatter(nowSec) {
+      shards.length = 0;
+      looseSparks.length = 0;
+      yearParticles.length = 0;
+      cometTail.length = 0;
+      shockRings.length = 0;
+      flashStrips.length = 0;
+
+      offCtx.clearRect(0, 0, offCanvas.width, offCanvas.height);
+      drawLoader(offCtx, progress, nowSec, "ERROR", 0);
+
+      const img = offCtx.getImageData(0, 0, offCanvas.width, offCanvas.height).data;
+      const step = Math.max(4, Math.round(Math.min(viewW, viewH) / 96));
+
+      const minX = Math.max(0, Math.floor(cx - radius - 26));
+      const maxX = Math.min(offCanvas.width - 1, Math.ceil(cx + radius + 26));
+      const minY = Math.max(0, Math.floor(cy - radius - 26));
+      const maxY = Math.min(offCanvas.height - 1, Math.ceil(cy + radius + 26));
+
+      for (let y = minY; y <= maxY; y += step) {
+        for (let x = minX; x <= maxX; x += step) {
+          const idx = (y * offCanvas.width + x) * 4;
+          const a = img[idx + 3];
+          if (a < 55) continue;
+
+          const r = img[idx];
+          const g = img[idx + 1];
+          const b = img[idx + 2];
+
+          const dx = x - cx;
+          const dy = y - cy;
+          const dist = Math.hypot(dx, dy) || 1;
+          const delay = Math.max(0, ((maxY - y) / Math.max(1, maxY - minY)) * 0.14 + Math.random() * 0.06);
+          const burst = 45 + Math.random() * 145;
+
+          shards.push({
+            x, y,
+            vx: (dx / dist) * burst + (Math.random() - 0.5) * 95,
+            vy: (dy / dist) * burst * 0.65 - (40 + Math.random() * 110),
+            g: 560 + Math.random() * 340,
+            rot: (Math.random() - 0.5) * 0.8,
+            vrot: (Math.random() - 0.5) * 8.5,
+            ch: SHARD_GLYPHS[Math.floor(Math.random() * SHARD_GLYPHS.length)],
+            size: Math.max(7, step * (1.2 + Math.random() * 0.7)),
+            r, gCol: g, b,
+            alpha: Math.min(1, a / 220),
+            delay,
+          });
+        }
+      }
+
+      const btnRect = retryBtn.getBoundingClientRect();
+      if (btnRect.width > 0 && btnRect.height > 0) {
+        const bStep = 7;
+        for (let x = btnRect.left; x <= btnRect.right; x += bStep) {
+          for (let y = btnRect.top; y <= btnRect.bottom; y += bStep) {
+            const onEdge =
+              x - btnRect.left < bStep ||
+              btnRect.right - x < bStep ||
+              y - btnRect.top < bStep ||
+              btnRect.bottom - y < bStep;
+            if (!onEdge && Math.random() > 0.32) continue;
+
+            shards.push({
+              x, y,
+              vx: (Math.random() - 0.5) * 160,
+              vy: -(30 + Math.random() * 100),
+              g: 580 + Math.random() * 260,
+              rot: 0,
+              vrot: (Math.random() - 0.5) * 9,
+              ch: SHARD_GLYPHS[Math.floor(Math.random() * SHARD_GLYPHS.length)],
+              size: 8 + Math.random() * 4,
+              r: onEdge ? 255 : 230,
+              gCol: onEdge ? 72 : 225,
+              b: onEdge ? 106 : 235,
+              alpha: 0.95,
+              delay: Math.random() * 0.05,
+            });
+          }
+        }
+      }
+
+      for (let i = 0; i < 10; i++) {
+        flashStrips.push({
+          y: cy + (Math.random() - 0.5) * radius * 2.4,
+          h: 1.5 + Math.random() * 4,
+          life: 0.16 + Math.random() * 0.14,
+          age: 0,
+          pink: Math.random() < 0.65,
+        });
+      }
+
+      errorUi.style.display = "none";
+      state = "SHATTERING";
+      stateStartMs = performance.now();
+      SFX.shatter();
+
+      if (tg && tg.HapticFeedback) {
+        tg.HapticFeedback.impactOccurred("heavy");
+      }
+    }
+
+    // 2) Сборка «2026» из осколков
+    function startAssemble2026() {
+      yearParticles.length = 0;
+
+      const pool = shards.slice();
+      for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+      }
+
+      while (pool.length < CELLS_2026.length) {
+        pool.push({
+          x: viewW * (0.12 + Math.random() * 0.76),
+          y: viewH - 10 - Math.random() * 26,
+          rot: (Math.random() - 0.5) * 1.4,
+          ch: randomSym(),
+          r: 235, gCol: 90, b: 120, alpha: 0.9,
+        });
+      }
+
+      const chosen = pool.slice(0, CELLS_2026.length).sort((a, b) => (a.x + (Math.random() - 0.5) * 90) - (b.x + (Math.random() - 0.5) * 90));
+      const targets = CELLS_2026.slice().sort((a, b) => (a.c + (Math.random() - 0.5) * 4) - (b.c + (Math.random() - 0.5) * 4));
+
+      for (let i = 0; i < targets.length; i++) {
+        const src = chosen[i];
+        const tgt = targets[i];
+        const sideDir = (Math.random() < 0.5 ? -1 : 1) * (24 + Math.random() * 68);
+
+        yearParticles.push({
+          sx: src.x, sy: src.y, x: src.x, y: src.y,
+          rot: src.rot || 0,
+          sr: src.r, sg: src.gCol, sb: src.b,
+          r: src.r, g: src.gCol, b: src.b,
+          tr: 175 + Math.round(Math.random() * 65),
+          tg: 225 + Math.round(Math.random() * 30),
+          tb: 255,
+          targetR: tgt.r, targetC: tgt.c, digitIdx: tgt.digitIdx,
+          delay: Math.random() * 0.34,
+          dur: ASSEMBLE_2026_SEC - 0.42 + Math.random() * 0.14,
+          arcX: sideDir, arcY: -(20 + Math.random() * 55),
+          ch: randomSym(),
+          charTimer: Math.random() * 0.12,
+          charInterval: 0.065 + Math.random() * 0.11,
+          phase: Math.random() * Math.PI * 2,
+        });
+      }
+
+      for (let i = CELLS_2026.length; i < pool.length; i++) {
+        const extra = pool[i];
+        looseSparks.push({
+          x: extra.x, y: extra.y,
+          vx: (Math.random() - 0.5) * 42,
+          vy: -(25 + Math.random() * 75),
+          ch: extra.ch, size: extra.size || 10,
+          r: extra.r, g: extra.gCol, b: extra.b,
+          age: 0, life: 0.75 + Math.random() * 0.65,
+        });
+      }
+
+      shards.length = 0;
+      state = "ASSEMBLE_2026";
+      stateStartMs = performance.now();
+      document.title = "2026";
+      SFX.assembleRise();
+
+      if (tg && tg.HapticFeedback) {
+        tg.HapticFeedback.impactOccurred("medium");
+      }
+    }
+
+    // 3) Пересборка «2026» -> «2027»
+    function startMorph2027() {
+      const current = yearParticles.slice();
+      for (let i = current.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [current[i], current[j]] = [current[j], current[i]];
+      }
+
+      const kept = current.slice(0, CELLS_2027.length).sort((a, b) => (a.x + (Math.random() - 0.5) * 110) - (b.x + (Math.random() - 0.5) * 110));
+      const targets = CELLS_2027.slice().sort((a, b) => (a.c + (Math.random() - 0.5) * 5) - (b.c + (Math.random() - 0.5) * 5));
+
+      yearParticles.length = 0;
+
+      for (let i = 0; i < targets.length; i++) {
+        const p = kept[i];
+        const tgt = targets[i];
+        const isLastDigit = tgt.digitIdx === 3 || p.digitIdx === 3;
+
+        const waveDelay = (tgt.c / YEAR_COLS) * 0.24 + Math.random() * 0.14;
+        const swirl = isLastDigit ? (55 + Math.random() * 95) : (25 + Math.random() * 55);
+        const angle = Math.random() * Math.PI * 2;
+
+        const yNorm = 1 - tgt.r / (YEAR_ROWS - 1);
+        const tr = 255;
+        const tgCol = Math.round(186 + yNorm * 58);
+        const tb = Math.round(78 + yNorm * 142);
+
+        yearParticles.push({
+          sx: p.x, sy: p.y, x: p.x, y: p.y,
+          rot: (Math.random() - 0.5) * (isLastDigit ? 3.2 : 1.6),
+          sr: p.r, sg: p.g, sb: p.b,
+          r: p.r, g: p.g, b: p.b,
+          tr, tg: tgCol, tb,
+          targetR: tgt.r, targetC: tgt.c, digitIdx: tgt.digitIdx,
+          delay: waveDelay,
+          dur: MORPH_2027_SEC - 0.44 + Math.random() * 0.16,
+          arcX: Math.cos(angle) * swirl,
+          arcY: Math.sin(angle) * swirl - (isLastDigit ? 24 : 10),
+          ch: randomSym(),
+          charTimer: Math.random() * 0.08,
+          charInterval: 0.055 + Math.random() * 0.09,
+          phase: p.phase,
+        });
+      }
+
+      for (let i = CELLS_2027.length; i < current.length; i++) {
+        const extra = current[i];
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 65 + Math.random() * 145;
+        looseSparks.push({
+          x: extra.x, y: extra.y,
+          vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 35,
+          ch: Math.random() < 0.5 ? "✦" : randomSym(),
+          size: yearFontSize * (0.8 + Math.random() * 0.45),
+          r: 255, g: 210, b: 110,
+          age: 0, life: 1.0 + Math.random() * 0.75,
+        });
+      }
+
+      state = "MORPH_2027";
+      stateStartMs = performance.now();
+      document.title = "2027";
+      SFX.morph2027();
+
+      if (tg && tg.HapticFeedback) {
+        tg.HapticFeedback.impactOccurred("medium");
+      }
+    }
+
+    // 4) Сборка «2027» в 3D-шар
+    function startGatherOrb() {
+      orb.x = viewW / 2;
+      orb.y = viewH * 0.56;
+      orb.prevX = orb.x;
+      orb.prevY = orb.y;
+      orb.startX = orb.x;
+      orb.startY = orb.y;
+      orb.r = orbBaseRadius;
+      orb.rotY = 0;
+      orb.rotX = 0.28;
+      orb.flash = 0;
+
+      const n = yearParticles.length;
+      const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+
+      for (let i = 0; i < n; i++) {
+        const p = yearParticles[i];
+        const y = 1 - (i / Math.max(1, n - 1)) * 2;
+        const radAtY = Math.sqrt(Math.max(0, 1 - y * y));
+        const theta = goldenAngle * i;
+        const layer = 0.84 + 0.18 * ((i * 7) % 5) / 4;
+
+        p.sphereX = Math.cos(theta) * radAtY * layer;
+        p.sphereY = y * layer;
+        p.sphereZ = Math.sin(theta) * radAtY * layer;
+        p.sx = p.x;
+        p.sy = p.y;
+
+        const distFromCenter = Math.hypot(p.x - orb.x, p.y - orb.y);
+        const maxDist = Math.max(1, viewW * 0.48);
+        p.delay = Math.max(0, (1 - Math.min(1, distFromCenter / maxDist)) * 0.24) + Math.random() * 0.08;
+        p.dur = GATHER_ORB_SEC - 0.36 + Math.random() * 0.1;
+        p.spiralSign = p.x < orb.x ? -1 : 1;
+        p.swirlAmp = 28 + Math.random() * 52;
+      }
+
+      state = "GATHER_ORB";
+      stateStartMs = performance.now();
+
+      if (tg && tg.HapticFeedback) {
+        tg.HapticFeedback.impactOccurred("light");
+      }
+    }
+
+    // 5) Разгон шара перед стартом
+    function startChargeOrb() {
+      state = "CHARGE_ORB";
+      stateStartMs = performance.now();
+      orb.flash = 0.5;
+      SFX.orbCharge();
+      if (tg && tg.HapticFeedback) {
+        tg.HapticFeedback.impactOccurred("medium");
+      }
+    }
+
+    // 6) Взлет звезды-кометы вверх + редкие маленькие падающие 0 и 1
+    function startCometLaunch() {
+      state = "COMET_LAUNCH";
+      stateStartMs = performance.now();
+      orb.startX = orb.x;
+      orb.startY = orb.y;
+      orb.prevX = orb.x;
+      orb.prevY = orb.y;
+      orb.flash = 1.0;
+      tailSpawnAccum = 0;
+      sparseBinaryAlpha = 0;
+      initSparseBinary();
+      SFX.cometLaunch();
+
+      shockRings.push({ x: orb.x, y: orb.y, r: orb.r * 0.7, maxR: orbBaseRadius * 3.3, age: 0, life: 0.65 });
+      for (let i = 0; i < 32; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 70 + Math.random() * 210;
+        looseSparks.push({
+          x: orb.x + (Math.random() - 0.5) * orb.r * 0.7,
+          y: orb.y + (Math.random() - 0.5) * orb.r * 0.7,
+          vx: Math.cos(ang) * spd * 0.85,
+          vy: Math.sin(ang) * spd + (Math.sin(ang) > 0 ? 110 : 20),
+          ch: Math.random() < 0.5 ? "✦" : TAIL_GLYPHS[Math.floor(Math.random() * TAIL_GLYPHS.length)],
+          size: 9 + Math.random() * 6,
+          r: 255, g: Math.round(185 + Math.random() * 65), b: Math.round(80 + Math.random() * 140),
+          age: 0, life: 0.65 + Math.random() * 0.6,
+        });
+      }
+
+      if (tg && tg.HapticFeedback) {
+        tg.HapticFeedback.impactOccurred("heavy");
+      }
+    }
+
+    // 7) Поочередная сборка слова «ИТОГИ» из падающих 0 и 1
+    function startAssembleItogi() {
+      itogiQueue.length = 0;
+      itogiParticles.length = 0;
+      itogiNextIdx = 0;
+      lastCompletedLetter = -1;
+      itogiFinishFlash = 0;
+
+      let tCursor = 0.05;
+      let globalStep = 0;
+
+      for (let li = 0; li < ITOGI_WORD.length; li++) {
+        const letterCells = CELLS_ITOGI
+          .filter((cell) => cell.letterIdx === li)
+          .sort((a, b) => (a.r - b.r) || (a.c - b.c));
+
+        for (let idx = 0; idx < letterCells.length; idx++) {
+          const cell = letterCells[idx];
+          itogiQueue.push({
+            r: cell.r, c: cell.c, letterIdx: li,
+            isLastOfLetter: idx === letterCells.length - 1,
+            spawnAt: tCursor,
+          });
+
+          const gap = globalStep < 7 ? 0.072 - globalStep * 0.007 : 0.019;
+          tCursor += gap;
+          globalStep++;
+        }
+        tCursor += 0.24;
+      }
+
+      state = "ASSEMBLE_ITOGI";
+      stateStartMs = performance.now();
+      document.title = "ИТОГИ";
+    }
+
+    function spawnOneItogiDigit(item) {
+      const tgt = itogiCellToScreen(item.r, item.c);
+
+      let bestIdx = -1;
+      let bestScore = Infinity;
+
+      for (let i = 0; i < sparseBinary.length; i++) {
+        const b = sparseBinary[i];
+        if (b.y < -4 || b.y > viewH + 4) continue;
+        const dx = b.x - tgt.x;
+        const dy = b.y - tgt.y;
+        const abovePenalty = dy > 40 ? 180 : 0;
+        const score = Math.hypot(dx, dy * 0.85) + abovePenalty;
+        if (score < bestScore) {
+          bestScore = score;
+          bestIdx = i;
+        }
+      }
+
+      let sx, sy, bit, startSize;
+      if (bestIdx !== -1) {
+        const picked = sparseBinary[bestIdx];
+        sx = picked.x; sy = picked.y; bit = picked.bit; startSize = picked.size;
+        sparseBinary[bestIdx] = makeSparseBit(false);
+      } else {
+        sx = tgt.x + (Math.random() - 0.5) * 120;
+        sy = -12; bit = randomBit(); startSize = 9.5;
+      }
+
+      const sideArc = (Math.random() < 0.5 ? -1 : 1) * (14 + Math.random() * 32);
+
+      itogiParticles.push({
+        sx, sy, x: sx, y: sy, startSize,
+        targetR: item.r, targetC: item.c, letterIdx: item.letterIdx,
+        isLastOfLetter: item.isLastOfLetter, bit,
+        age: 0, dur: 0.46 + Math.random() * 0.14,
+        arcX: sideArc, arcY: -(12 + Math.random() * 24),
+        landed: false, spark: 0,
+        phase: Math.random() * Math.PI * 2,
+        flipTimer: 0.8 + Math.random() * 2.2,
+      });
+
+      SFX.binaryTick(0.95 + item.letterIdx * 0.08);
+    }
+
+    // 8) Сборка и перестройка читаемых фраз
+    function startPhrase(idx) {
+      currentPhraseIdx = idx;
+      const phrase = PHRASES[idx];
+      const { fontSize, slots } = layoutPhraseLetters(phrase);
+      currentPhraseFont = fontSize;
+      phraseFlash = 0;
+
+      const prevLetters = phraseLetters.slice();
+      phraseLetters.length = 0;
+
+      for (let i = prevLetters.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [prevLetters[i], prevLetters[j]] = [prevLetters[j], prevLetters[i]];
+      }
+
+      const isFirst = prevLetters.length === 0;
+      const totalSlots = Math.max(1, slots.length - 1);
+
+      for (let i = 0; i < slots.length; i++) {
+        const slot = slots[i];
+        let sx, sy, startFont;
+
+        if (!isFirst && i < prevLetters.length) {
+          const prev = prevLetters[i];
+          sx = prev.x; sy = prev.y;
+          startFont = prev.targetFont || currentPhraseFont;
+        } else {
+          if (Math.random() < 0.55 && sparseBinary.length > 0) {
+            const pick = sparseBinary[Math.floor(Math.random() * sparseBinary.length)];
+            sx = pick.x; sy = pick.y;
+          } else {
+            const ang = Math.random() * Math.PI * 2;
+            const dist = 20 + Math.random() * Math.min(viewW, viewH) * 0.35;
+            sx = viewW / 2 + Math.cos(ang) * dist;
+            sy = viewH / 2 + Math.sin(ang) * dist;
+          }
+          startFont = 11;
+        }
+
+        const flyDelay = (slot.order / totalSlots) * 0.32 + Math.random() * 0.08;
+        const flyDur = 0.62 + Math.random() * 0.22;
+        const decodeDur = 0.34 + (slot.order / totalSlots) * 0.28;
+        const ang = Math.random() * Math.PI * 2;
+        const arcAmp = 28 + Math.random() * 58;
+
+        phraseLetters.push({
+          targetCh: slot.ch,
+          displayCh: randomSym(phrase.symbols),
+          sx, sy, x: sx, y: sy,
+          tx: slot.x, ty: slot.y,
+          startFont, targetFont: fontSize,
+          flyDelay, flyDur,
+          lockAt: flyDelay + flyDur + decodeDur,
+          arcX: Math.cos(ang) * arcAmp,
+          arcY: Math.sin(ang) * arcAmp - 14,
+          locked: false, lockFlash: 0,
+          scrambleTimer: Math.random() * 0.05,
+          phase: Math.random() * Math.PI * 2,
+          order: slot.order,
+        });
+      }
+
+      if (!isFirst && prevLetters.length > slots.length) {
+        for (let i = slots.length; i < prevLetters.length; i++) {
+          const ex = prevLetters[i];
+          const ang = Math.random() * Math.PI * 2;
+          const spd = 65 + Math.random() * 150;
+          const [sr, sg, sb] = phrase.scrambleColor;
+          looseSparks.push({
+            x: ex.x, y: ex.y,
+            vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 24,
+            ch: (idx === 1 || idx === 5) ? (Math.random() < 0.6 ? "♥" : "✦") : randomSym(phrase.symbols),
+            size: Math.max(12, (ex.targetFont || 22) * 0.62),
+            r: sr, g: sg, b: sb,
+            age: 0, life: 0.75 + Math.random() * 0.65,
+          });
+        }
+      }
+
+      if (idx === 1) {
+        for (let k = 0; k < 18; k++) {
+          const ang = (k / 18) * Math.PI * 2 + Math.random() * 0.2;
+          const spd = 55 + Math.random() * 120;
+          looseSparks.push({
+            x: viewW / 2, y: viewH / 2,
+            vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd,
+            ch: k % 2 === 0 ? "♥" : "✦",
+            size: 11 + Math.random() * 7,
+            r: 255, g: 130 + Math.round(Math.random() * 80), b: 180 + Math.round(Math.random() * 55),
+            age: 0, life: 0.9 + Math.random() * 0.7,
+          });
+        }
+        document.title = "Арина)";
+      }
+
+      state = "PHRASE_MORPH";
+      stateStartMs = performance.now();
+
+      if (tg && tg.HapticFeedback) {
+        tg.HapticFeedback.impactOccurred(idx === 1 || idx === 5 ? "medium" : "light");
+      }
+    }
+
+    function updateAndDrawPhrases(dt, stateSec) {
+      const phrase = PHRASES[currentPhraseIdx];
+      if (!phrase) return;
+
+      const isMorph = state === "PHRASE_MORPH";
+      const preUnlockProgress = !isMorph && stateSec > phrase.holdSec - 0.42
+        ? Math.min(1, (stateSec - (phrase.holdSec - 0.42)) / 0.42)
+        : 0;
+
+      if (phraseFlash > 0) {
+        phraseFlash = Math.max(0, phraseFlash - dt * 1.6);
+      }
+
+      const glowAlpha = isMorph
+        ? Math.min(1, stateSec / 1.0) * 0.16
+        : 0.16 + phraseFlash * 0.12;
+      const glowRad = Math.max(viewW * 0.5, 190);
+      const grad = ctx.createRadialGradient(viewW / 2, viewH / 2, glowRad * 0.05, viewW / 2, viewH / 2, glowRad);
+      grad.addColorStop(0, `rgba(${phrase.glowColor}, ${glowAlpha.toFixed(3)})`);
+      grad.addColorStop(1, "rgba(5, 5, 8, 0)");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, viewW, viewH);
+
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+
+      const [cr, cg, cb] = phrase.color;
+      const [sr, sg, sb] = phrase.scrambleColor;
+      const totalCount = Math.max(1, phraseLetters.length);
+      let allLocked = true;
+
+      for (let i = 0; i < phraseLetters.length; i++) {
+        const l = phraseLetters[i];
+        let drawChar = l.targetCh;
+        let fontNow = l.targetFont;
+        let isScrambling = false;
+
+        if (isMorph) {
+          const flyU = Math.max(0, Math.min(1, (stateSec - l.flyDelay) / Math.max(0.05, l.flyDur)));
+          const e = easeInOutCubic(flyU);
+          const arc = Math.sin(Math.PI * e);
+
+          l.x = lerp(l.sx, l.tx, e) + l.arcX * arc;
+          l.y = lerp(l.sy, l.ty, e) + l.arcY * arc;
+          fontNow = lerp(l.startFont, l.targetFont, e);
+
+          if (stateSec < l.lockAt) {
+            allLocked = false;
+            isScrambling = true;
+            l.scrambleTimer -= dt;
+            if (l.scrambleTimer <= 0) {
+              l.displayCh = randomSym(phrase.symbols);
+              l.scrambleTimer = 0.045 + Math.random() * 0.03;
+            }
+            drawChar = l.displayCh;
+          } else {
+            if (!l.locked) {
+              l.locked = true;
+              l.lockFlash = 1.0;
+              SFX.letterSnap(l.order);
+            }
+            l.x = l.tx;
+            l.y = l.ty;
+            drawChar = l.targetCh;
+          }
+        } else {
+          l.x = l.tx;
+          l.y = l.ty;
+
+          if (preUnlockProgress > 0 && preUnlockProgress > (l.order / totalCount) * 0.72) {
+            isScrambling = true;
+            l.scrambleTimer -= dt;
+            if (l.scrambleTimer <= 0) {
+              l.displayCh = currentPhraseIdx === PHRASES.length - 1 ? randomBit() : randomSym(phrase.symbols);
+              l.scrambleTimer = 0.045;
+            }
+            drawChar = l.displayCh;
+          } else {
+            drawChar = l.targetCh;
+          }
+        }
+
+        if (l.lockFlash > 0) {
+          l.lockFlash = Math.max(0, l.lockFlash - dt * 3.2);
+        }
+
+        const scalePop = 1 + l.lockFlash * 0.16;
+        const drawFont = fontNow * scalePop;
+        const jx = preUnlockProgress > 0 && isScrambling ? (Math.random() - 0.5) * 5 * preUnlockProgress : 0;
+        const jy = preUnlockProgress > 0 && isScrambling ? (Math.random() - 0.5) * 3 * preUnlockProgress : 0;
+
+        ctx.save();
+        ctx.font = `700 ${drawFont.toFixed(1)}px ${PHRASE_FONT_FAMILY}`;
+
+        if (isScrambling) {
+          ctx.fillStyle = `rgba(${sr},${sg},${sb},0.88)`;
+          ctx.shadowColor = `rgba(${phrase.glowColor}, 0.55)`;
+          ctx.shadowBlur = 8;
+        } else {
+          const boost = Math.min(1, l.lockFlash * 0.85 + phraseFlash * 0.35);
+          const rr = Math.min(255, Math.round(lerp(cr, 255, boost)));
+          const gg = Math.min(255, Math.round(lerp(cg, 255, boost)));
+          const bb = Math.min(255, Math.round(lerp(cb, 255, boost)));
+          ctx.fillStyle = `rgb(${rr},${gg},${bb})`;
+          ctx.shadowColor = `rgba(${phrase.glowColor}, ${(0.45 + boost * 0.45).toFixed(3)})`;
+          ctx.shadowBlur = 10 + boost * 10;
+        }
+
+        ctx.fillText(drawChar, l.x + jx, l.y + jy);
+        ctx.restore();
+      }
+
+      if (isMorph && allLocked) {
+        state = "PHRASE_HOLD";
+        stateStartMs = performance.now();
+        phraseFlash = 0.8;
+        SFX.phraseComplete(currentPhraseIdx === 1 || currentPhraseIdx === 5);
+        if ((currentPhraseIdx === 1 || currentPhraseIdx === 5) && tg && tg.HapticFeedback) {
+          tg.HapticFeedback.notificationOccurred("success");
+        }
+      } else if (!isMorph && stateSec >= phrase.holdSec) {
+        if (currentPhraseIdx < PHRASES.length - 1) {
+          startPhrase(currentPhraseIdx + 1);
+        } else {
+          startMoonScatter();
+        }
+      }
+    }
+
+    // 9) Рассыпание последней фразы на 0 и 1 + звезды 0 и 1
+    function startMoonScatter() {
+      moonCells.length = 0;
+      moonPixelizedCount = 0;
+      moonCompleteFlash = 0;
+      binaryStarsAlpha = 0;
+      pixelFx.length = 0;
+      fwRockets.length = 0;
+      fwParticles.length = 0;
+      rocket.phase = "HIDDEN";
+      astronauts.phase = "HIDDEN";
+      astronauts.t = 0;
+      astronauts.heartPop = 0;
+      astronauts.heartSoundDone = false;
+      astronauts.celebrateTimer = 0;
+      astronauts.ambientHeartTimer = 0;
+      loveCounter.phase = "HIDDEN";
+      loveCounter.alpha = 0;
+      loveCounter.value = LOVE_START_COUNT;
+      loveCounter.lastShownInt = LOVE_START_COUNT;
+      loveCounter.boost = 0;
+      initBinaryStars();
+
+      const total = PIXEL_MOON_BLUEPRINT.length;
+      const letterCount = Math.max(1, phraseLetters.length);
+
+      for (let i = 0; i < total; i++) {
+        const bp = PIXEL_MOON_BLUEPRINT[i];
+
+        let startX, startY, vx, vy, startSize;
+        if (phraseLetters.length > 0 && i < letterCount * 9) {
+          const src = phraseLetters[i % letterCount];
+          startX = src.x + (Math.random() - 0.5) * 14;
+          startY = src.y + (Math.random() - 0.5) * 14;
+          const dx = startX - viewW / 2;
+          const dy = startY - viewH / 2;
+          const len = Math.hypot(dx, dy) || 1;
+          const burst = 55 + Math.random() * 200;
+          vx = (dx / len) * burst + (Math.random() - 0.5) * 135;
+          vy = (dy / len) * burst + (Math.random() - 0.5) * 135 + 18;
+          startSize = 9.5 + Math.random() * 5.5;
+        } else {
+          const ang = Math.random() * Math.PI * 2;
+          const dist = Math.min(viewW, viewH) * (0.12 + Math.random() * 0.42);
+          startX = viewW / 2 + Math.cos(ang) * dist;
+          startY = viewH / 2 + Math.sin(ang) * dist;
+          vx = (Math.random() - 0.5) * 110;
+          vy = (Math.random() - 0.5) * 110;
+          startSize = 8.5 + Math.random() * 4;
+        }
+
+        moonCells.push({
+          col: bp.col, row: bp.row, u: bp.u, v: bp.v,
+          r: bp.r, g: bp.g, b: bp.b, shadeIdx: bp.shadeIdx,
+          x: startX, y: startY, fromX: startX, fromY: startY,
+          vx, vy,
+          rot: (Math.random() - 0.5) * 0.6,
+          vrot: (Math.random() - 0.5) * 5.0,
+          bit: randomBit(), startSize,
+          delay: Math.random() * 0.34,
+          dur: MOON_ASSEMBLE_SEC - 0.42 + Math.random() * 0.14,
+          arcX: (Math.random() - 0.5) * 95,
+          arcY: (Math.random() - 0.5) * 95,
+          flipTimer: 0.25 + Math.random() * 1.4,
+          phase: Math.random() * Math.PI * 2,
+          convertAt: 0, pixelized: false, popAge: 0, revertTimer: 0,
+        });
+      }
+
+      phraseLetters.length = 0;
+      state = "MOON_SCATTER";
+      stateStartMs = performance.now();
+      document.title = "Луна";
+      SFX.shatter();
+
+      if (tg && tg.HapticFeedback) {
+        tg.HapticFeedback.impactOccurred("medium");
+      }
+    }
+
+    function startMoonAssemble() {
+      for (let i = 0; i < moonCells.length; i++) {
+        const c = moonCells[i];
+        c.fromX = c.x;
+        c.fromY = c.y;
+      }
+      state = "MOON_ASSEMBLE";
+      stateStartMs = performance.now();
+      SFX.assembleRise();
+
+      if (tg && tg.HapticFeedback) {
+        tg.HapticFeedback.impactOccurred("light");
+      }
+    }
+
+    function startMoonPixelize() {
+      const order = moonCells.map((_, i) => ({
+        idx: i,
+        score: (moonCells[i].u + moonCells[i].v) * 0.22 + Math.random() * 0.95,
+      }));
+      order.sort((a, b) => a.score - b.score);
+
+      const n = order.length;
+      let tCursor = 0.08;
+
+      for (let rank = 0; rank < n; rank++) {
+        const cell = moonCells[order[rank].idx];
+        cell.convertAt = tCursor;
+        cell.pixelized = false;
+        cell.popAge = 0;
+
+        let step;
+        if (rank < 8) {
+          step = 0.115 - rank * 0.007;
+        } else if (rank < 22) {
+          step = 0.055 - (rank - 8) * 0.0022;
+        } else {
+          const restFrac = (rank - 22) / Math.max(1, n - 22);
+          step = lerp(0.018, 0.0032, Math.pow(restFrac, 0.72));
+        }
+        tCursor += step;
+      }
+
+      moonPixelizedCount = 0;
+      state = "MOON_PIXELIZE";
+      stateStartMs = performance.now();
+    }
+
+    // Запуск финальной сцены на Луне
+    function startMoonFinale() {
+      state = "MOON_HOLD";
+      stateStartMs = performance.now();
+      moonCompleteFlash = 1.0;
+
+      rocket.phase = "WAIT";
+      rocket.t = 0;
+      rocket.thrusterOn = false;
+      rocket.flagPop = 0;
+      rocket.flagStarted = false;
+
+      astronauts.phase = "HIDDEN";
+      astronauts.t = 0;
+      astronauts.heartPop = 0;
+      astronauts.heartSoundDone = false;
+      astronauts.celebrateTimer = 0;
+
+      loveCounter.phase = "HIDDEN";
+      loveCounter.t = 0;
+      loveCounter.alpha = 0;
+      loveCounter.value = LOVE_START_COUNT;
+      loveCounter.lastShownInt = LOVE_START_COUNT;
+      loveCounter.glitchFlash = 0;
+      loveCounter.infinityFlash = 0;
+      loveCounter.boost = 0;
+
+      SFX.moonReady();
+      if (tg && tg.HapticFeedback) {
+        tg.HapticFeedback.notificationOccurred("success");
+      }
+    }
+
+    // Закольцовка сюжета: пиксели Луны стягиваются в золотисто-розовое кольцо загрузчика «2027»
+    function startFinalLoopMorph(nowSec) {
+      finalMorphParticles.length = 0;
+      const m = getMoonGridMetrics(nowSec);
+      const total = moonCells.length;
+
+      for (let i = 0; i < total; i++) {
+        const c = moonCells[i];
+        const sx = m.left + (c.col + 0.5) * m.pxSize;
+        const sy = m.top + (c.row + 0.5) * m.pxSize;
+
+        const ang = (i / Math.max(1, total)) * Math.PI * 2 - Math.PI / 2;
+        const ringRad = radius + (Math.random() - 0.5) * 6;
+        const tx = cx + Math.cos(ang) * ringRad;
+        const ty = cy + Math.sin(ang) * ringRad;
+
+        const swirlAng = Math.random() * Math.PI * 2;
+        const swirlDist = 28 + Math.random() * 68;
+        const isWarm = Math.random() < 0.55;
+
+        finalMorphParticles.push({
+          sx, sy, tx, ty,
+          x: sx, y: sy,
+          sr: c.r, sg: c.g, sb: c.b,
+          tr: 255,
+          tg: isWarm ? 208 : 132,
+          tb: isWarm ? 116 : 182,
+          size: m.pxSize,
+          delay: Math.random() * 0.28,
+          dur: FINAL_MORPH_SEC - 0.36 + Math.random() * 0.1,
+          arcX: Math.cos(swirlAng) * swirlDist,
+          arcY: Math.sin(swirlAng) * swirlDist,
+        });
+      }
+
+      state = "FINAL_MORPH";
+      stateStartMs = performance.now();
+      finalProgress = 0;
+      finalReadyFlash = 0;
+      SFX.assembleRise();
+
+      if (tg && tg.HapticFeedback) {
+        tg.HapticFeedback.impactOccurred("medium");
+      }
+    }
+
+    function updateAndDrawFinalMorph(dt, stateSec, nowSec) {
+      const uAll = Math.min(1, stateSec / FINAL_MORPH_SEC);
+      const m = getMoonGridMetrics(nowSec);
+
+      // Мягко затухаем космонавтов, ракету и счётчик в первые 0.45 сек
+      const crewFade = Math.max(0, 1 - stateSec / 0.45);
+      if (crewFade > 0.01) {
+        ctx.save();
+        ctx.globalAlpha = crewFade;
+        updateAndDrawMoonRocketAndCrew(0, nowSec, m, true);
+        ctx.restore();
+      }
+
+      // Летящие пиксели Луны, перестраивающиеся в идеальный круг нового загрузчика 2027
+      for (let i = 0; i < finalMorphParticles.length; i++) {
+        const p = finalMorphParticles[i];
+        const rawU = (stateSec - p.delay) / Math.max(0.1, p.dur);
+        const u = Math.max(0, Math.min(1, rawU));
+        const e = easeInOutCubic(u);
+        const arc = Math.sin(Math.PI * e);
+
+        p.x = lerp(p.sx, p.tx, e) + p.arcX * arc;
+        p.y = lerp(p.sy, p.ty, e) + p.arcY * arc;
+
+        const r = Math.round(lerp(p.sr, p.tr, e));
+        const g = Math.round(lerp(p.sg, p.tg, e));
+        const b = Math.round(lerp(p.sb, p.tb, e));
+        const sz = lerp(p.size, 3.8, e);
+        const alpha = uAll > 0.78 ? Math.max(0, 1 - (uAll - 0.78) / 0.22) : 0.92;
+
+        ctx.fillStyle = `rgba(${r},${g},${b},${alpha.toFixed(3)})`;
+        ctx.fillRect(p.x - sz / 2, p.y - sz / 2, sz, sz);
+      }
+
+      // Во второй половине перехода проступает новый золотисто-розовый круг 2027
+      if (uAll > 0.45) {
+        const loaderFade = Math.min(1, (uAll - 0.45) / 0.55);
+        ctx.save();
+        ctx.globalAlpha = easeInOutCubic(loaderFade);
+        drawLoader(ctx, 0.02, nowSec, "FINAL_2027", 0);
+        ctx.restore();
+      }
+
+      if (uAll >= 1) {
+        state = "FINAL_LOADER_2027";
+        stateStartMs = performance.now();
+        finalProgress = 0.02;
+        document.title = "2027 // Загрузка";
+      }
+    }
+
+    // Звездное небо из мигающих 1 и 0
+    function updateAndDrawBinaryStars(dt, nowSec, targetAlpha) {
+      binaryStarsAlpha = lerp(binaryStarsAlpha, targetAlpha, Math.min(1, dt * 1.5));
+      if (binaryStarsAlpha <= 0.008) return;
+
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+
+      for (let i = 0; i < binaryStars.length; i++) {
+        const s = binaryStars[i];
+        const x = s.nx * viewW;
+        const y = s.ny * viewH;
+
+        if (s.tapFlare > 0) {
+          s.tapFlare = Math.max(0, s.tapFlare - dt * 2.1);
+        }
+
+        s.flipTimer -= dt;
+        if (s.flipTimer <= 0) {
+          s.bit = s.bit === "0" ? "1" : "0";
+          s.flipTimer = 1.2 + Math.random() * 3.8;
+        }
+
+        const wave = 0.5 + 0.5 * Math.sin(nowSec * s.speed + s.phase);
+        const blink = s.sharp ? Math.pow(wave, 3.2) : (0.14 + 0.86 * Math.pow(wave, 1.7));
+        const alpha = Math.min(1, (s.baseAlpha * blink + s.tapFlare * 0.85) * binaryStarsAlpha);
+        if (alpha <= 0.025) continue;
+
+        const r = s.warmTint ? 255 : 210;
+        const g = s.warmTint ? 242 : 230;
+        const b = s.warmTint ? 218 : 255;
+        const sz = s.size * (1 + s.tapFlare * 0.35);
+
+        if ((s.bright && blink > 0.72) || s.tapFlare > 0.25) {
+          ctx.save();
+          ctx.shadowColor = `rgba(${r},${g},${b},${(alpha * 0.85).toFixed(3)})`;
+          ctx.shadowBlur = 7 + s.tapFlare * 6;
+          ctx.font = `700 ${sz.toFixed(1)}px ui-monospace, "SF Mono", Menlo, Consolas, monospace`;
+          ctx.fillStyle = `rgba(${r},${g},${b},${alpha.toFixed(3)})`;
+          ctx.fillText(s.bit, x, y);
+          ctx.restore();
+        } else {
+          ctx.font = `600 ${sz.toFixed(1)}px ui-monospace, "SF Mono", Menlo, Consolas, monospace`;
+          ctx.fillStyle = `rgba(${r},${g},${b},${alpha.toFixed(3)})`;
+          ctx.fillText(s.bit, x, y);
+        }
+      }
+    }
+
+    function updateAndDrawPixelFx(dt) {
+      if (pixelFx.length === 0) return;
+
+      for (let i = pixelFx.length - 1; i >= 0; i--) {
+        const p = pixelFx[i];
+        p.age += dt;
+        if (p.age >= p.life) {
+          pixelFx.splice(i, 1);
+          continue;
+        }
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        if (p.kind === "dust") {
+          p.vx *= Math.pow(0.92, dt * 60);
+          p.vy += 45 * dt;
+        } else if (p.kind === "flame") {
+          p.vx *= Math.pow(0.95, dt * 60);
+          p.vy *= Math.pow(0.95, dt * 60);
+        } else if (p.kind === "heart") {
+          p.vx *= Math.pow(0.96, dt * 60);
+          p.x += Math.sin(p.age * 7) * 14 * dt;
+        }
+
+        const fade = Math.pow(1 - p.age / p.life, 1.35);
+
+        if (p.kind === "heart") {
+          ctx.save();
+          ctx.globalAlpha = fade;
+          ctx.fillStyle = p.color;
+          const ps = p.size;
+          const hw = (MINI_HEART_SPRITE[0].length * ps) / 2;
+          const hh = (MINI_HEART_SPRITE.length * ps) / 2;
+          for (let r = 0; r < MINI_HEART_SPRITE.length; r++) {
+            for (let c = 0; c < MINI_HEART_SPRITE[r].length; c++) {
+              if (MINI_HEART_SPRITE[r][c] === "H") {
+                ctx.fillRect(p.x - hw + c * ps, p.y - hh + r * ps, ps + 0.2, ps + 0.2);
+              }
+            }
+          }
+          ctx.restore();
+        } else {
+          ctx.save();
+          ctx.globalAlpha = fade;
+          ctx.fillStyle = p.color;
+          const sz = p.size * (p.kind === "flame" ? (1 - 0.35 * (p.age / p.life)) : 1);
+          ctx.fillRect(p.x - sz / 2, p.y - sz / 2, sz, sz);
+          ctx.restore();
+        }
+      }
+    }
+
+    function drawPixelRocketSprite(x, y, angle, rPx, flameLevel, nowSec) {
+      const cols = ROCKET_SPRITE[0].length;
+      const rows = ROCKET_SPRITE.length;
+      const halfW = (cols * rPx) / 2;
+      const fullH = rows * rPx;
+
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(angle);
+
+      if (flameLevel > 0.05) {
+        const flicker = Math.floor(nowSec * 24) % 3;
+        const fLen = Math.max(2, Math.round((2 + flicker) * flameLevel));
+        const flameColors = ["#ffffff", "#ffe066", "#ff8438", "#ff4769"];
+        for (let r = 0; r < fLen; r++) {
+          const halfSpan = r === 0 ? 1 : (r === fLen - 1 ? 0 : 1);
+          const col = flameColors[Math.min(flameColors.length - 1, r)];
+          ctx.fillStyle = col;
+          for (let dx = -halfSpan; dx <= halfSpan; dx++) {
+            const px = (Math.floor(cols / 2) + dx) * rPx - halfW;
+            const py = r * rPx;
+            ctx.fillRect(px, py, rPx + 0.25, rPx + 0.25);
+          }
+        }
+      }
+
+      for (let r = 0; r < rows; r++) {
+        const rowStr = ROCKET_SPRITE[r];
+        for (let c = 0; c < cols; c++) {
+          const key = rowStr[c];
+          if (key === ".") continue;
+          ctx.fillStyle = ROCKET_COLORS[key];
+          ctx.fillRect(c * rPx - halfW, r * rPx - fullH, rPx + 0.25, rPx + 0.25);
+        }
+      }
+
+      ctx.restore();
+    }
+
+    function drawPixelAstronaut(x, y, aPx, accentColor, visorColor, flipX) {
+      const cols = ASTRO_SPRITE[0].length;
+      const rows = ASTRO_SPRITE.length;
+      const halfW = (cols * aPx) / 2;
+      const fullH = rows * aPx;
+      const palette = {
+        W: "#f4f7ff",
+        S: "#aab5cc",
+        B: "#cbd5e8",
+        V: visorColor,
+        A: accentColor,
+      };
+
+      ctx.save();
+      ctx.translate(x, y);
+      if (flipX) ctx.scale(-1, 1);
+
+      for (let r = 0; r < rows; r++) {
+        const rowStr = ASTRO_SPRITE[r];
+        for (let c = 0; c < cols; c++) {
+          const key = rowStr[c];
+          if (key === ".") continue;
+          ctx.fillStyle = palette[key];
+          ctx.fillRect(c * aPx - halfW, r * aPx - fullH, aPx + 0.25, aPx + 0.25);
+        }
+      }
+      ctx.restore();
+    }
+
+    function drawMiniHeartAt(x, y, ps, scale, nowSec) {
+      if (scale <= 0.01) return;
+      const pulse = scale * (1 + 0.1 * Math.sin(nowSec * 5.2));
+      const hw = (MINI_HEART_SPRITE[0].length * ps) / 2;
+      const hh = (MINI_HEART_SPRITE.length * ps) / 2;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(pulse, pulse);
+      ctx.shadowColor = "rgba(255, 86, 148, 0.85)";
+      ctx.shadowBlur = 8;
+      ctx.fillStyle = "#ff5c93";
+      for (let r = 0; r < MINI_HEART_SPRITE.length; r++) {
+        for (let c = 0; c < MINI_HEART_SPRITE[r].length; c++) {
+          if (MINI_HEART_SPRITE[r][c] === "H") {
+            ctx.fillRect(c * ps - hw, r * ps - hh, ps + 0.2, ps + 0.2);
+          }
+        }
+      }
+      ctx.restore();
+    }
+
+    function drawPixelFlag(x, y, fPx, popScale, nowSec) {
+      if (popScale <= 0.01) return;
+      const rows = FLAG_SPRITE.length;
+      const cols = FLAG_SPRITE[0].length;
+      const fullH = rows * fPx;
+
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(popScale, popScale);
+
+      for (let r = 0; r < rows; r++) {
+        const rowStr = FLAG_SPRITE[r];
+        for (let c = 0; c < cols; c++) {
+          const key = rowStr[c];
+          if (key === ".") continue;
+          const waveY = c >= 3 ? Math.round(Math.sin(nowSec * 4.4 + c * 0.7) * 0.65) * (fPx * 0.45) : 0;
+          ctx.fillStyle = FLAG_COLORS[key];
+          ctx.fillRect(c * fPx, r * fPx - fullH + waveY, fPx + 0.25, fPx + 0.25);
+        }
+      }
+
+      ctx.restore();
+    }
+
+    // Обновление и отрисовка ракеты, флага и двух пиксельных космонавтов
+    function updateAndDrawMoonRocketAndCrew(dt, nowSec, m, drawOnly) {
+      if (rocket.phase === "HIDDEN") return;
+
+      const rPx = Math.max(2.4, Math.min(4.8, m.pxSize * 0.42));
+      const fPx = Math.max(2.1, Math.min(4.0, m.pxSize * 0.35));
+      const aPx = Math.max(2.2, Math.min(4.0, m.pxSize * 0.34));
+
+      const midCol = Math.floor(MOON_GRID_SIZE / 2);
+      const landCol = midCol - 3;
+      const a1Col = midCol - 1;
+      const a2Col = midCol + 1;
+      const flagCol = midCol + 3;
+
+      const landX = m.left + (landCol + 0.5) * m.pxSize;
+      const landY = getMoonSurfaceY(m, landCol) + 1;
+      const a1X = m.left + (a1Col + 0.5) * m.pxSize;
+      const a1Y = getMoonSurfaceY(m, a1Col) + 1;
+      const a2X = m.left + (a2Col + 0.5) * m.pxSize;
+      const a2Y = getMoonSurfaceY(m, a2Col) + 1;
+      const flagX = m.left + (flagCol + 0.2) * m.pxSize;
+      const flagY = getMoonSurfaceY(m, flagCol) + 1;
+
+      if (!drawOnly) rocket.t += dt;
+
+      if (rocket.phase === "WAIT") {
+        if (!drawOnly && rocket.t >= 0.45) {
+          rocket.phase = "APPROACH";
+          rocket.t = 0;
+          rocket.thrusterOn = true;
+          SFX.rocketFlyby();
+        }
+        return;
+      }
+
+      let flameLevel = 0;
+
+      if (rocket.phase === "APPROACH") {
+        const dur = 2.05;
+        const u = Math.min(1, rocket.t / dur);
+        const e = easeInOutCubic(u);
+
+        const p0x = Math.max(18, viewW * 0.08);
+        const p0y = viewH + 42;
+        const p1x = Math.min(viewW - 20, m.cx + m.totalSize * 0.98);
+        const p1y = m.cy + m.totalSize * 0.35;
+        const p2x = Math.min(viewW - 18, m.cx + m.totalSize * 0.78);
+        const p2y = m.top - rPx * 22;
+        const p3x = landX;
+        const p3y = landY - rPx * 13;
+
+        const inv = 1 - e;
+        rocket.x = inv * inv * inv * p0x + 3 * inv * inv * e * p1x + 3 * inv * e * e * p2x + e * e * e * p3x;
+        rocket.y = inv * inv * inv * p0y + 3 * inv * inv * e * p1y + 3 * inv * e * e * p2y + e * e * e * p3y;
+
+        const dx = 3 * inv * inv * (p1x - p0x) + 6 * inv * e * (p2x - p1x) + 3 * e * e * (p3x - p2x);
+        const dy = 3 * inv * inv * (p1y - p0y) + 6 * inv * e * (p2y - p1y) + 3 * e * e * (p3y - p2y);
+        const tangentAng = Math.atan2(dy, dx) + Math.PI / 2;
+
+        const alignU = Math.max(0, (u - 0.72) / 0.28);
+        rocket.angle = lerpAngle(tangentAng, 0, easeInOutCubic(alignU));
+        flameLevel = 1.0;
+
+        if (!drawOnly) {
+          rocket.exhaustAccum += dt * 48;
+          while (rocket.exhaustAccum >= 1) {
+            rocket.exhaustAccum -= 1;
+            const backX = -Math.sin(rocket.angle);
+            const backY = Math.cos(rocket.angle);
+            const spd = 42 + Math.random() * 68;
+            const palette = ["#ffffff", "#ffe066", "#ff8438", "#ff4f7d"];
+            pixelFx.push({
+              kind: "flame",
+              x: rocket.x + backX * rPx * 1.5 + (Math.random() - 0.5) * rPx * 1.6,
+              y: rocket.y + backY * rPx * 1.5 + (Math.random() - 0.5) * rPx * 1.6,
+              vx: backX * spd + (Math.random() - 0.5) * 28,
+              vy: backY * spd + (Math.random() - 0.5) * 28,
+              size: rPx * (0.75 + Math.random() * 0.55),
+              color: palette[Math.floor(Math.random() * palette.length)],
+              age: 0, life: 0.28 + Math.random() * 0.28,
+            });
+          }
+
+          if (u >= 1) {
+            rocket.phase = "LANDING";
+            rocket.t = 0;
+          }
+        }
+      } else if (rocket.phase === "LANDING") {
+        const dur = 1.05;
+        const u = Math.min(1, rocket.t / dur);
+        const e = easeOutCubic(u);
+
+        const wobble = Math.sin(u * Math.PI * 2.5) * (1 - u) * 2.2;
+        rocket.x = landX + wobble;
+        rocket.y = lerp(landY - rPx * 13, landY, e);
+        rocket.angle = wobble * 0.018;
+        flameLevel = Math.max(0.15, 1.0 - u * 0.85);
+
+        if (!drawOnly) {
+          SFX.rocketThrustTick();
+
+          rocket.exhaustAccum += dt * (34 * (1 - u * 0.5));
+          while (rocket.exhaustAccum >= 1) {
+            rocket.exhaustAccum -= 1;
+            const palette = ["#ffe066", "#ff8438", "#ffd0a0"];
+            pixelFx.push({
+              kind: "flame",
+              x: rocket.x + (Math.random() - 0.5) * rPx * 2.0,
+              y: rocket.y + rPx * 1.2,
+              vx: (Math.random() - 0.5) * 38,
+              vy: 34 + Math.random() * 48,
+              size: rPx * (0.7 + Math.random() * 0.4),
+              color: palette[Math.floor(Math.random() * palette.length)],
+              age: 0, life: 0.22 + Math.random() * 0.2,
+            });
+          }
+
+          if (u >= 1) {
+            rocket.phase = "LANDED";
+            rocket.t = 0;
+            rocket.x = landX;
+            rocket.y = landY;
+            rocket.angle = 0;
+            rocket.thrusterOn = false;
+
+            for (let i = 0; i < 16; i++) {
+              const dir = i % 2 === 0 ? -1 : 1;
+              pixelFx.push({
+                kind: "dust",
+                x: landX + dir * (3 + Math.random() * 8),
+                y: landY - 1,
+                vx: dir * (22 + Math.random() * 58),
+                vy: -(12 + Math.random() * 32),
+                size: rPx * (0.75 + Math.random() * 0.45),
+                color: i % 3 === 0 ? "#e8ebf2" : "#aeb6c8",
+                age: 0, life: 0.45 + Math.random() * 0.35,
+              });
+            }
+
+            SFX.rocketLand();
+            if (tg && tg.HapticFeedback) {
+              tg.HapticFeedback.impactOccurred("medium");
+            }
+          }
+        }
+      } else if (rocket.phase === "LANDED") {
+        rocket.x = landX;
+        rocket.y = landY;
+        rocket.angle = 0;
+        flameLevel = 0;
+
+        if (!drawOnly) {
+          if (rocket.t >= 0.35) {
+            if (!rocket.flagStarted) {
+              rocket.flagStarted = true;
+              SFX.flagPlant();
+              spawnPixelHeart(flagX + fPx * 4, flagY - fPx * 9, 2);
+              if (tg && tg.HapticFeedback) {
+                tg.HapticFeedback.impactOccurred("light");
+              }
+            }
+            rocket.flagPop = Math.min(1, (rocket.t - 0.35) / 0.32);
+          }
+
+          if (rocket.t >= 0.75 && loveCounter.phase === "HIDDEN") {
+            loveCounter.phase = "SHOW_START";
+            loveCounter.t = 0;
+            loveCounter.value = LOVE_START_COUNT;
+            loveCounter.lastShownInt = LOVE_START_COUNT;
+          }
+        }
+      }
+
+      if (rocket.flagPop > 0.01) {
+        drawPixelFlag(flagX, flagY, fPx, easeOutBack(rocket.flagPop), nowSec);
+      }
+
+      drawPixelRocketSprite(rocket.x, rocket.y, rocket.angle, rPx, flameLevel, nowSec);
+
+      // Два пиксельных космонавта выходят из ракеты после «люблю: ∞»
+      if (astronauts.phase !== "HIDDEN") {
+        if (!drawOnly) astronauts.t += dt;
+
+        const walkDur = 1.25;
+        const hopH = Math.max(5, aPx * 2.5);
+
+        const u1 = Math.max(0, Math.min(1, astronauts.t / walkDur));
+        const hopIdx1 = Math.floor(u1 * 3);
+        if (!drawOnly && u1 < 1 && hopIdx1 > astronauts.a1HopCount) {
+          astronauts.a1HopCount = hopIdx1;
+          SFX.astroHop(false);
+        }
+        const curA1X = lerp(landX + rPx * 1.5, a1X, easeOutCubic(u1));
+        const curA1Y = a1Y - (u1 < 1 ? Math.abs(Math.sin(u1 * Math.PI * 3)) * hopH : 0);
+
+        const u2 = Math.max(0, Math.min(1, (astronauts.t - 0.35) / walkDur));
+        const hopIdx2 = Math.floor(u2 * 3);
+        if (!drawOnly && u2 > 0 && u2 < 1 && hopIdx2 > astronauts.a2HopCount) {
+          astronauts.a2HopCount = hopIdx2;
+          SFX.astroHop(true);
+        }
+        const curA2X = lerp(landX + rPx * 1.8, a2X, easeOutCubic(u2));
+        const curA2Y = a2Y - (u2 < 1 && u2 > 0 ? Math.abs(Math.sin(u2 * Math.PI * 3)) * hopH : 0);
+
+        const together = u1 >= 1 && u2 >= 1;
+        if (together && !drawOnly) {
+          if (astronauts.phase !== "TOGETHER") {
+            astronauts.phase = "TOGETHER";
+            astronauts.celebrateTimer = 0;
+            fwAutoTimer = 0.25;
+            launchFirework(viewW * 0.22, viewH * 0.22);
+            launchFirework(viewW * 0.78, viewH * 0.20);
+          }
+
+          astronauts.celebrateTimer += dt;
+          astronauts.heartPop = Math.min(1, astronauts.heartPop + dt * 2.6);
+          if (!astronauts.heartSoundDone && astronauts.heartPop > 0.2) {
+            astronauts.heartSoundDone = true;
+            SFX.astroHeart();
+            if (tg && tg.HapticFeedback) {
+              tg.HapticFeedback.impactOccurred("light");
+            }
+          }
+
+          astronauts.ambientHeartTimer += dt;
+          if (astronauts.ambientHeartTimer >= 1.55) {
+            astronauts.ambientHeartTimer = 0;
+            spawnPixelHeart((a1X + a2X) / 2, Math.min(a1Y, a2Y) - aPx * 9, 1);
+          }
+
+          if (astronauts.celebrateTimer >= MOON_CELEBRATE_SEC) {
+            startFinalLoopMorph(nowSec);
+            return;
+          }
+        }
+
+        if (u2 > 0.01) {
+          drawPixelAstronaut(curA2X, curA2Y, aPx, "#ff6b9e", "#2d3b66", together);
+        }
+        drawPixelAstronaut(curA1X, curA1Y, aPx, "#63dfff", "#26365c", false);
+
+        if (astronauts.heartPop > 0.01) {
+          const hx = (a1X + a2X) / 2;
+          const hy = Math.min(a1Y, a2Y) - aPx * 9.8;
+          drawMiniHeartAt(hx, hy, Math.max(1.7, aPx * 0.68), easeOutBack(astronauts.heartPop), nowSec);
+        }
+      }
+    }
+
+    // Счётчик «люблю: 95 → ∞» под Луной
+    function updateAndDrawLoveCounter(dt, nowSec, m) {
+      if (loveCounter.phase === "HIDDEN") return;
+
+      loveCounter.t += dt;
+      loveCounter.alpha = Math.min(1, loveCounter.alpha + dt * 2.2);
+
+      if (loveCounter.infinityFlash > 0) {
+        loveCounter.infinityFlash = Math.max(0, loveCounter.infinityFlash - dt * 1.4);
+      }
+
+      const counterY = Math.min(viewH - 36, m.top + m.totalSize + Math.max(38, viewH * 0.068));
+      const baseFont = Math.max(15, Math.min(24, viewW * 0.052));
+
+      let valueText = String(LOVE_START_COUNT);
+      let isInfinity = false;
+      let isGlitch = false;
+
+      if (loveCounter.phase === "SHOW_START") {
+        valueText = String(LOVE_START_COUNT);
+        if (loveCounter.t >= 1.25) {
+          loveCounter.phase = "RAMPING";
+          loveCounter.t = 0;
+        }
+      } else if (loveCounter.phase === "RAMPING") {
+        const dur = 3.9;
+        const effectiveT = loveCounter.t + loveCounter.boost;
+        const norm = Math.min(1, effectiveT / dur);
+
+        if (norm < 0.22) {
+          loveCounter.value = LOVE_START_COUNT + (norm / 0.22) * 12;
+        } else {
+          const k = (norm - 0.22) / 0.78;
+          loveCounter.value = (LOVE_START_COUNT + 12) + Math.pow(k, 3.35) * 14900;
+        }
+
+        const shown = Math.floor(loveCounter.value);
+        if (shown !== loveCounter.lastShownInt) {
+          loveCounter.lastShownInt = shown;
+          SFX.counterTick(norm);
+        }
+        valueText = formatSpacedInt(shown);
+
+        if (norm >= 1) {
+          loveCounter.phase = "GLITCH";
+          loveCounter.t = 0;
+          SFX.glitchBreak();
+        }
+      } else if (loveCounter.phase === "GLITCH") {
+        isGlitch = true;
+        valueText = randomSym() + randomSym() + randomSym() + randomSym();
+        if (loveCounter.t >= 0.28) {
+          loveCounter.phase = "INFINITY";
+          loveCounter.t = 0;
+          loveCounter.infinityFlash = 1.0;
+
+          spawnPixelHeart(viewW / 2 + 44, counterY - 4, 9);
+          SFX.infinityFanfare();
+          if (tg && tg.HapticFeedback) {
+            tg.HapticFeedback.notificationOccurred("success");
+          }
+        }
+      } else if (loveCounter.phase === "INFINITY") {
+        isInfinity = true;
+        valueText = "∞";
+
+        if (loveCounter.t >= 0.55 && astronauts.phase === "HIDDEN") {
+          astronauts.phase = "WALKING";
+          astronauts.t = 0;
+          astronauts.a1HopCount = -1;
+          astronauts.a2HopCount = -1;
+        }
+      }
+
+      const labelText = "люблю: ";
+
+      ctx.save();
+      ctx.globalAlpha = loveCounter.alpha;
+      ctx.textBaseline = "middle";
+
+      const labelFont = `600 ${baseFont.toFixed(1)}px ${PHRASE_FONT_FAMILY}`;
+      const valFontSize = isInfinity ? baseFont * 1.48 : baseFont * 1.06;
+      const valFont = `800 ${valFontSize.toFixed(1)}px ${PHRASE_FONT_FAMILY}`;
+
+      ctx.font = labelFont;
+      const labelW = ctx.measureText(labelText).width;
+      ctx.font = valFont;
+      const valW = ctx.measureText(valueText).width;
+
+      const totalW = labelW + valW;
+      const startX = viewW / 2 - totalW / 2;
+
+      const pillPadX = 16;
+      const pillH = Math.max(32, baseFont * 1.75);
+      const pillX = startX - pillPadX;
+      const pillY = counterY - pillH / 2;
+      const pillW = totalW + pillPadX * 2;
+      const pillR = pillH / 2;
+
+      ctx.beginPath();
+      ctx.moveTo(pillX + pillR, pillY);
+      ctx.lineTo(pillX + pillW - pillR, pillY);
+      ctx.quadraticCurveTo(pillX + pillW, pillY, pillX + pillW, pillY + pillR);
+      ctx.quadraticCurveTo(pillX + pillW, pillY + pillH, pillX + pillW - pillR, pillY + pillH);
+      ctx.lineTo(pillX + pillR, pillY + pillH);
+      ctx.quadraticCurveTo(pillX, pillY + pillH, pillX, pillY + pillR);
+      ctx.quadraticCurveTo(pillX, pillY, pillX + pillR, pillY);
+      ctx.closePath();
+
+      ctx.fillStyle = "rgba(8, 10, 18, 0.72)";
+      ctx.fill();
+      ctx.strokeStyle = isInfinity
+        ? `rgba(255, 110, 162, ${(0.42 + 0.16 * Math.sin(nowSec * 2.8)).toFixed(3)})`
+        : "rgba(175, 208, 255, 0.22)";
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+
+      ctx.textAlign = "left";
+      ctx.font = labelFont;
+      ctx.fillStyle = "rgba(218, 232, 255, 0.88)";
+      ctx.fillText(labelText, startX, counterY + 0.5);
+
+      ctx.font = valFont;
+      const valX = startX + labelW;
+
+      if (isInfinity) {
+        const pulse = 1 + 0.06 * Math.sin(nowSec * 3.0) + loveCounter.infinityFlash * 0.28;
+        ctx.save();
+        ctx.translate(valX + valW / 2, counterY);
+        ctx.scale(pulse, pulse);
+        ctx.textAlign = "center";
+        ctx.shadowColor = "rgba(255, 92, 152, 0.85)";
+        ctx.shadowBlur = 12 + loveCounter.infinityFlash * 14;
+        ctx.fillStyle = loveCounter.infinityFlash > 0.3 ? "#fff2f7" : "#ff85b3";
+        ctx.fillText(valueText, 0, 1);
+        ctx.restore();
+      } else if (isGlitch) {
+        const jx = (Math.random() - 0.5) * 5;
+        ctx.fillStyle = "#ff4f7d";
+        ctx.fillText(valueText, valX + jx - 2, counterY);
+        ctx.fillStyle = "#6ee7ff";
+        ctx.fillText(valueText, valX + jx + 2, counterY);
+      } else {
+        ctx.shadowColor = "rgba(255, 118, 168, 0.45)";
+        ctx.shadowBlur = 8;
+        ctx.fillStyle = "#ff9ec2";
+        ctx.fillText(valueText, valX, counterY + 0.5);
+      }
+
+      ctx.restore();
+    }
+
+    function updateAndDrawPixelMoon(dt, stateSec, nowSec) {
+      const m = getMoonGridMetrics(nowSec);
+
+      if (moonCompleteFlash > 0) {
+        moonCompleteFlash = Math.max(0, moonCompleteFlash - dt * 1.45);
+      }
+
+      if (state === "MOON_SCATTER") {
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+
+        for (let i = 0; i < moonCells.length; i++) {
+          const c = moonCells[i];
+          c.x += c.vx * dt;
+          c.y += c.vy * dt;
+          c.vx *= Math.pow(0.955, dt * 60);
+          c.vy *= Math.pow(0.955, dt * 60);
+          c.rot += c.vrot * dt;
+
+          c.flipTimer -= dt * 2.2;
+          if (c.flipTimer <= 0) {
+            c.bit = c.bit === "0" ? "1" : "0";
+            c.flipTimer = 0.14 + Math.random() * 0.24;
+          }
+
+          ctx.save();
+          ctx.translate(c.x, c.y);
+          ctx.rotate(c.rot);
+          ctx.font = `700 ${c.startSize.toFixed(1)}px ui-monospace, "SF Mono", Menlo, Consolas, monospace`;
+          ctx.fillStyle = "rgba(186, 224, 255, 0.85)";
+          ctx.fillText(c.bit, 0, 0);
+          ctx.restore();
+        }
+        return;
+      }
+
+      const pixFrac = moonCells.length > 0 ? moonPixelizedCount / moonCells.length : 0;
+
+      const haloBase =
+        state === "MOON_ASSEMBLE" ? Math.min(1, stateSec / MOON_ASSEMBLE_SEC) * 0.22 :
+        state === "MOON_BINARY_HOLD" ? 0.25 :
+        0.25 + pixFrac * 0.75;
+
+      if (haloBase > 0.01) {
+        const outerR = (m.totalSize * 0.5) * (2.35 + moonCompleteFlash * 0.3);
+        const halo = ctx.createRadialGradient(m.cx, m.cy, m.totalSize * 0.32, m.cx, m.cy, outerR);
+        halo.addColorStop(0, `rgba(226, 236, 255, ${((0.26 + moonCompleteFlash * 0.22) * haloBase).toFixed(3)})`);
+        halo.addColorStop(0.36, `rgba(168, 194, 240, ${(0.12 * haloBase).toFixed(3)})`);
+        halo.addColorStop(1, "rgba(5, 5, 8, 0)");
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(m.cx, m.cy, outerR, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      const maskAlpha =
+        state === "MOON_ASSEMBLE" ? Math.max(0, (stateSec / MOON_ASSEMBLE_SEC - 0.55) / 0.45) * 0.72 :
+        state === "MOON_BINARY_HOLD" ? 0.78 :
+        0.78 + pixFrac * 0.20;
+      if (maskAlpha > 0.02) {
+        ctx.beginPath();
+        ctx.arc(m.cx, m.cy, m.totalSize * 0.49, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(5, 5, 9, ${maskAlpha.toFixed(3)})`;
+        ctx.fill();
+      }
+
+      const bitFont = Math.max(6.5, m.pxSize * 0.92);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+
+      for (let i = 0; i < moonCells.length; i++) {
+        const c = moonCells[i];
+        const cellLeft = m.left + c.col * m.pxSize;
+        const cellTop = m.top + c.row * m.pxSize;
+        const cellCx = cellLeft + m.pxSize * 0.5;
+        const cellCy = cellTop + m.pxSize * 0.5;
+
+        if (state === "MOON_ASSEMBLE") {
+          const rawU = (stateSec - c.delay) / Math.max(0.1, c.dur);
+          const u = Math.max(0, Math.min(1, rawU));
+          const e = easeInOutCubic(u);
+          const arc = Math.sin(Math.PI * e);
+
+          c.x = lerp(c.fromX, cellCx, e) + c.arcX * arc;
+          c.y = lerp(c.fromY, cellCy, e) + c.arcY * arc;
+
+          c.flipTimer -= dt * 1.4;
+          if (c.flipTimer <= 0) {
+            c.bit = c.bit === "0" ? "1" : "0";
+            c.flipTimer = 0.28 + Math.random() * 0.55;
+          }
+
+          const lumHint = 0.42 + (c.shadeIdx / (MOON_PIXEL_PALETTE.length - 1)) * 0.58;
+          const sz = lerp(c.startSize, bitFont, e);
+          const r = Math.round(lerp(178, 224, e) * lumHint);
+          const g = Math.round(lerp(224, 238, e) * lumHint);
+          const b = Math.round(255 * lumHint);
+
+          ctx.font = `700 ${sz.toFixed(1)}px ui-monospace, "SF Mono", Menlo, Consolas, monospace`;
+          ctx.fillStyle = `rgb(${r},${g},${b})`;
+          ctx.fillText(c.bit, c.x, c.y);
+          continue;
+        }
+
+        if (state === "MOON_BINARY_HOLD") {
+          c.x = cellCx;
+          c.y = cellCy;
+          c.flipTimer -= dt;
+          if (c.flipTimer <= 0) {
+            c.bit = c.bit === "0" ? "1" : "0";
+            c.flipTimer = 0.35 + Math.random() * 0.85;
+          }
+
+          const lumHint = 0.38 + (c.shadeIdx / (MOON_PIXEL_PALETTE.length - 1)) * 0.62;
+          const tw = 0.86 + 0.14 * Math.sin(nowSec * 3.0 + c.phase);
+          const r = Math.round(215 * lumHint * tw);
+          const g = Math.round(234 * lumHint * tw);
+          const b = Math.round(255 * lumHint * tw);
+
+          ctx.font = `700 ${bitFont.toFixed(1)}px ui-monospace, "SF Mono", Menlo, Consolas, monospace`;
+          ctx.fillStyle = `rgb(${r},${g},${b})`;
+          ctx.fillText(c.bit, cellCx, cellCy);
+          continue;
+        }
+
+        if (state === "MOON_PIXELIZE" && !c.pixelized && stateSec >= c.convertAt) {
+          c.pixelized = true;
+          c.popAge = 0;
+          moonPixelizedCount++;
+
+          SFX.pixelPop(moonPixelizedCount / Math.max(1, moonCells.length));
+          if (moonPixelizedCount <= 6 && tg && tg.HapticFeedback) {
+            tg.HapticFeedback.impactOccurred("light");
+          }
+        }
+
+        if (state === "MOON_HOLD" && c.revertTimer > 0) {
+          c.revertTimer -= dt;
+          c.flipTimer -= dt * 3.2;
+          if (c.flipTimer <= 0) {
+            c.bit = c.bit === "0" ? "1" : "0";
+            c.flipTimer = 0.08;
+          }
+          if (c.revertTimer <= 0) {
+            c.revertTimer = 0;
+            c.popAge = 0;
+          } else {
+            ctx.font = `700 ${bitFont.toFixed(1)}px ui-monospace, "SF Mono", Menlo, Consolas, monospace`;
+            ctx.fillStyle = "rgba(185, 232, 255, 0.95)";
+            ctx.fillText(c.bit, cellCx, cellCy);
+            continue;
+          }
+        }
+
+        if (!c.pixelized) {
+          c.flipTimer -= dt;
+          if (c.flipTimer <= 0) {
+            c.bit = c.bit === "0" ? "1" : "0";
+            c.flipTimer = 0.4 + Math.random() * 1.1;
+          }
+
+          const soon = Math.max(0, 1 - (c.convertAt - stateSec) / 0.14);
+          const lumHint = 0.38 + (c.shadeIdx / (MOON_PIXEL_PALETTE.length - 1)) * 0.62;
+          const rr = Math.min(255, Math.round(lerp(205 * lumHint, 255, soon)));
+          const gg = Math.min(255, Math.round(lerp(228 * lumHint, 255, soon)));
+          const bb = Math.min(255, Math.round(lerp(255 * lumHint, 255, soon)));
+
+          ctx.font = `${soon > 0.2 ? 800 : 700} ${(bitFont * (1 + soon * 0.18)).toFixed(1)}px ui-monospace, "SF Mono", Menlo, Consolas, monospace`;
+          ctx.fillStyle = `rgb(${rr},${gg},${bb})`;
+          ctx.fillText(c.bit, cellCx, cellCy);
+        } else {
+          c.popAge = Math.min(1, c.popAge + dt / 0.24);
+          const pop = c.popAge < 1 ? easeOutBack(c.popAge) : 1;
+          const flash = c.popAge < 1 ? Math.pow(1 - c.popAge, 1.8) : 0;
+
+          const totalBoost = Math.min(1, flash * 0.78 + moonCompleteFlash * 0.35);
+          const rr = Math.min(255, Math.round(lerp(c.r, 255, totalBoost)));
+          const gg = Math.min(255, Math.round(lerp(c.g, 255, totalBoost)));
+          const bb = Math.min(255, Math.round(lerp(c.b, 255, totalBoost)));
+
+          const drawSize = c.popAge < 1 ? m.pxSize * Math.min(1.22, pop) : m.pxSize + 0.35;
+          const drawX = c.popAge < 1 ? cellCx - drawSize / 2 : cellLeft;
+          const drawY = c.popAge < 1 ? cellCy - drawSize / 2 : cellTop;
+
+          ctx.fillStyle = `rgb(${rr},${gg},${bb})`;
+          ctx.fillRect(drawX, drawY, drawSize, drawSize);
+        }
+      }
+
+      if (state === "MOON_PIXELIZE" && moonPixelizedCount >= moonCells.length) {
+        let allPopped = true;
+        for (let i = 0; i < moonCells.length; i++) {
+          if (moonCells[i].popAge < 1) {
+            allPopped = false;
+            break;
+          }
+        }
+        if (allPopped) {
+          startMoonFinale();
+        }
+      }
+
+      if (state === "MOON_HOLD") {
+        updateAndDrawPixelFx(dt);
+        updateAndDrawMoonRocketAndCrew(dt, nowSec, m, false);
+        if (state === "MOON_HOLD") {
+          updateAndDrawLoveCounter(dt, nowSec, m);
+        }
+      }
+    }
+
+    function projectOrbPoint(p, centerX, centerY, rad, rotY, rotX) {
+      const cosY = Math.cos(rotY);
+      const sinY = Math.sin(rotY);
+      const cosX = Math.cos(rotX);
+      const sinX = Math.sin(rotX);
+
+      const x1 = p.sphereX * cosY - p.sphereZ * sinY;
+      const z1 = p.sphereX * sinY + p.sphereZ * cosY;
+      const y2 = p.sphereY * cosX - z1 * sinX;
+      const z2 = p.sphereY * sinX + z1 * cosX;
+
+      const persp = 1 / (1 - z2 * 0.28);
+      return {
+        x: centerX + x1 * rad * persp,
+        y: centerY + y2 * rad * persp,
+        z: z2,
+        scale: persp,
+      };
+    }
+
+    function spawnCometTail(dt, vx, vy, intensity) {
+      const speed = Math.hypot(vx, vy) || 1;
+      const dirX = -vx / speed;
+      const dirY = -vy / speed;
+      const perpX = -dirY;
+      const perpY = dirX;
+
+      tailSpawnAccum += dt * (105 + intensity * 135);
+      while (tailSpawnAccum >= 1 && cometTail.length < 320) {
+        tailSpawnAccum -= 1;
+        const spread = (Math.random() - 0.5) * orb.r * 1.1;
+        const backOffset = Math.random() * orb.r * 0.85;
+        const isCore = Math.abs(spread) < orb.r * 0.45;
+        const drift = 40 + Math.random() * 140;
+
+        cometTail.push({
+          x: orb.x + perpX * spread + dirX * backOffset,
+          y: orb.y + perpY * spread + dirY * backOffset,
+          vx: dirX * drift + perpX * (Math.random() - 0.5) * (isCore ? 32 : 82),
+          vy: dirY * drift + perpY * (Math.random() - 0.5) * 40,
+          ch: isCore
+            ? TAIL_GLYPHS[Math.floor(Math.random() * 5)]
+            : TAIL_GLYPHS[4 + Math.floor(Math.random() * (TAIL_GLYPHS.length - 4))],
+          size: isCore ? (10 + Math.random() * 5) : (8 + Math.random() * 5),
+          hot: isCore ? 1 : 0,
+          age: 0,
+          life: isCore ? (0.45 + Math.random() * 0.45) : (0.75 + Math.random() * 0.8),
+        });
+      }
+    }
+
+    function updateAndDrawCometTail(dt) {
+      if (cometTail.length === 0) return;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+
+      for (let i = cometTail.length - 1; i >= 0; i--) {
+        const pt = cometTail[i];
+        pt.age += dt;
+        if (pt.age >= pt.life) {
+          cometTail.splice(i, 1);
+          continue;
+        }
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        pt.vx *= Math.pow(0.95, dt * 60);
+        pt.vy *= Math.pow(0.96, dt * 60);
+
+        const u = pt.age / pt.life;
+        let r, g, b;
+        if (u < 0.25) {
+          const k = u / 0.25;
+          r = 255; g = Math.round(lerp(252, 224, k)); b = Math.round(lerp(235, 130, k));
+        } else if (u < 0.65) {
+          const k = (u - 0.25) / 0.40;
+          r = 255; g = Math.round(lerp(224, 128, k)); b = Math.round(lerp(130, 56, k));
+        } else {
+          const k = (u - 0.65) / 0.35;
+          r = Math.round(lerp(255, 225, k)); g = Math.round(lerp(128, 52, k)); b = Math.round(lerp(56, 95, k));
+        }
+
+        const alpha = Math.pow(1 - u, 1.45) * (pt.hot ? 0.92 : 0.72);
+        const sz = pt.size * (1 - u * 0.35);
+
+        ctx.font = `700 ${sz.toFixed(1)}px ui-monospace, "SF Mono", Menlo, Consolas, monospace`;
+        ctx.fillStyle = `rgba(${r},${g},${b},${alpha.toFixed(3)})`;
+        ctx.fillText(pt.ch, pt.x, pt.y);
+      }
+    }
+
+    function updateAndDrawShockRings(dt) {
+      if (shockRings.length === 0) return;
+      ctx.save();
+      for (let i = shockRings.length - 1; i >= 0; i--) {
+        const ring = shockRings[i];
+        ring.age += dt;
+        if (ring.age >= ring.life) {
+          shockRings.splice(i, 1);
+          continue;
+        }
+        const u = ring.age / ring.life;
+        const curR = lerp(ring.r, ring.maxR, 1 - Math.pow(1 - u, 2.5));
+        const alpha = Math.pow(1 - u, 1.8) * 0.65;
+        ctx.beginPath();
+        ctx.arc(ring.x, ring.y, curR, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(${ring.color || "255, 226, 150"}, ${alpha.toFixed(3)})`;
+        ctx.lineWidth = 2.6 * (1 - u);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function updateAndDrawSparseBinary(dt, nowSec, targetAlpha) {
+      sparseBinaryAlpha = lerp(sparseBinaryAlpha, targetAlpha, Math.min(1, dt * 2.4));
+      if (sparseBinaryAlpha <= 0.01) return;
+
+      const boostFall = state === "COMET_LAUNCH" ? 2.1 : 1.0;
+
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+
+      for (let i = 0; i < sparseBinary.length; i++) {
+        const b = sparseBinary[i];
+        b.y += b.vy * boostFall * dt;
+        b.x += b.vx * dt;
+
+        if (b.y > viewH + 14) {
+          sparseBinary[i] = makeSparseBit(false);
+          continue;
+        }
+
+        b.flipTimer -= dt;
+        if (b.flipTimer <= 0) {
+          b.bit = b.bit === "0" ? "1" : "0";
+          b.flipTimer = 0.7 + Math.random() * 1.8;
+        }
+
+        const tw = 0.62 + 0.38 * Math.sin(nowSec * 1.9 + b.phase);
+        const alpha = b.alpha * tw * sparseBinaryAlpha;
+
+        ctx.font = `600 ${b.size.toFixed(1)}px ui-monospace, "SF Mono", Menlo, Consolas, monospace`;
+        ctx.fillStyle = `rgba(175, 224, 255, ${alpha.toFixed(3)})`;
+        ctx.fillText(b.bit, b.x, b.y);
+      }
+    }
+
+    function updateAndDrawItogi(dt, stateSec, nowSec, zoomScale, globalAlpha) {
+      if (state === "ASSEMBLE_ITOGI") {
+        while (itogiNextIdx < itogiQueue.length && stateSec >= itogiQueue[itogiNextIdx].spawnAt) {
+          spawnOneItogiDigit(itogiQueue[itogiNextIdx]);
+          itogiNextIdx++;
+        }
+      }
+
+      if (itogiFinishFlash > 0) {
+        itogiFinishFlash = Math.max(0, itogiFinishFlash - dt * 1.5);
+      }
+
+      const assembledFrac = itogiParticles.length / Math.max(1, CELLS_ITOGI.length);
+      if (assembledFrac > 0.02 && globalAlpha > 0.01) {
+        const rad = Math.max(ITOGI_COLS * itogiCellW * 0.62 * zoomScale, 70);
+        const grad = ctx.createRadialGradient(viewW / 2, viewH / 2, rad * 0.06, viewW / 2, viewH / 2, rad);
+        grad.addColorStop(0, `rgba(135, 218, 255, ${((0.14 * assembledFrac + 0.12 * itogiFinishFlash) * globalAlpha).toFixed(3)})`);
+        grad.addColorStop(1, "rgba(5, 5, 8, 0)");
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, viewW, viewH);
+      }
+
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+
+      const midX = viewW / 2;
+      const midY = viewH / 2;
+      let allLanded = itogiNextIdx >= itogiQueue.length && itogiParticles.length > 0;
+
+      for (let i = 0; i < itogiParticles.length; i++) {
+        const p = itogiParticles[i];
+        const tgt = itogiCellToScreen(p.targetR, p.targetC);
+
+        if (!p.landed) {
+          p.age += dt;
+          const u = Math.min(1, p.age / p.dur);
+          const e = easeInOutCubic(u);
+          const arc = Math.sin(Math.PI * e);
+
+          p.x = lerp(p.sx, tgt.x, e) + p.arcX * arc;
+          p.y = lerp(p.sy, tgt.y, e) + p.arcY * arc;
+
+          if (u >= 1) {
+            p.landed = true;
+            p.spark = 1.0;
+            p.x = tgt.x;
+            p.y = tgt.y;
+
+            if (p.isLastOfLetter && p.letterIdx > lastCompletedLetter) {
+              lastCompletedLetter = p.letterIdx;
+              if (tg && tg.HapticFeedback) {
+                tg.HapticFeedback.impactOccurred("light");
+              }
+            }
+          } else {
+            allLanded = false;
+          }
+
+          const sz = lerp(p.startSize, itogiFontSize, e);
+          ctx.font = `700 ${sz.toFixed(1)}px ui-monospace, "SF Mono", Menlo, Consolas, monospace`;
+          ctx.fillStyle = `rgba(220, 244, 255, ${(0.75 + 0.25 * e).toFixed(3)})`;
+          ctx.fillText(p.bit, p.x, p.y);
+        } else {
+          if (p.spark > 0) p.spark = Math.max(0, p.spark - dt * 3.2);
+
+          p.flipTimer -= dt;
+          if (p.flipTimer <= 0) {
+            p.bit = p.bit === "0" ? "1" : "0";
+            p.flipTimer = 1.1 + Math.random() * 2.8;
+          }
+
+          const drawX = midX + (tgt.x - midX) * zoomScale;
+          const drawY = midY + (tgt.y - midY) * zoomScale;
+          const drawSz = Math.max(2, itogiFontSize * zoomScale);
+
+          const yNorm = 1 - p.targetR / Math.max(1, ITOGI_ROWS - 1);
+          const wave = 0.8 + 0.2 * Math.sin(nowSec * 2.6 + p.targetC * 0.22 - p.targetR * 0.3 + p.phase);
+          const boost = Math.min(1, p.spark * 0.7 + itogiFinishFlash * 0.55);
+
+          const baseR = lerp(155, 242, yNorm);
+          const baseG = lerp(218, 248, yNorm);
+          const baseB = 255;
+
+          const rr = Math.min(255, Math.round(lerp(baseR * wave, 255, boost)));
+          const gg = Math.min(255, Math.round(lerp(baseG * wave, 255, boost)));
+          const bb = Math.min(255, Math.round(lerp(baseB * wave, 255, boost)));
+
+          ctx.font = `${p.spark > 0.2 ? 800 : 700} ${drawSz.toFixed(1)}px ui-monospace, "SF Mono", Menlo, Consolas, monospace`;
+          ctx.fillStyle = `rgba(${rr},${gg},${bb},${globalAlpha.toFixed(3)})`;
+          ctx.fillText(p.bit, drawX, drawY);
+        }
+      }
+
+      if (state === "ASSEMBLE_ITOGI" && allLanded) {
+        state = "ITOGI_HOLD";
+        stateStartMs = performance.now();
+        itogiFinishFlash = 1.0;
+        SFX.phraseComplete(false);
+        if (tg && tg.HapticFeedback) {
+          tg.HapticFeedback.notificationOccurred("success");
+        }
+      }
+    }
+
+    function updateAndDrawBg(dt, nowSec) {
+      const isErr = state === "ERROR" || state === "BREAKING";
+      const isLaterScene =
+        state === "COMET_LAUNCH" ||
+        state === "BINARY_PAUSE" ||
+        state === "ASSEMBLE_ITOGI" ||
+        state === "ITOGI_HOLD" ||
+        state === "ITOGI_ZOOM_OUT" ||
+        state === "PHRASE_MORPH" ||
+        state === "PHRASE_HOLD" ||
+        state === "MOON_SCATTER" ||
+        state === "MOON_ASSEMBLE" ||
+        state === "MOON_BINARY_HOLD" ||
+        state === "MOON_PIXELIZE" ||
+        state === "MOON_HOLD" ||
+        state === "FINAL_MORPH" ||
+        state === "FINAL_LOADER_2027" ||
+        state === "FINAL_COMPLETE";
+      const isGold =
+        state === "MORPH_2027" ||
+        state === "HOLD_2027" ||
+        state === "GATHER_ORB" ||
+        state === "CHARGE_ORB";
+
+      if (isLaterScene) return;
+
+      const targetParallax = state === "COMET_LAUNCH" ? 240 : 0;
+      skyParallaxSpeed = lerp(skyParallaxSpeed, targetParallax, Math.min(1, dt * 4.5));
+
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+
+      for (const p of bgDust) {
+        if (skyParallaxSpeed > 6) {
+          p.y += skyParallaxSpeed * p.depth * dt;
+        } else {
+          p.y += (isGold ? -p.vy * 0.65 : p.vy) * dt;
+        }
+
+        if (p.y > viewH + 14) {
+          p.y = -12;
+          p.x = Math.random() * viewW;
+        } else if (p.y < -14) {
+          p.y = viewH + 12;
+          p.x = Math.random() * viewW;
+        }
+
+        const tw = 0.45 + 0.55 * Math.sin(nowSec * (isGold ? 2.4 : 1.6) + p.phase);
+        ctx.font = `500 ${p.size}px ui-monospace, "SF Mono", Menlo, Consolas, monospace`;
+
+        if (isErr) {
+          ctx.fillStyle = `rgba(255, 85, 115, ${(0.14 * tw).toFixed(3)})`;
+          ctx.fillText(p.ch, p.x, p.y);
+        } else if (isGold) {
+          ctx.fillStyle = `rgba(255, 222, 145, ${(0.26 * tw).toFixed(3)})`;
+          ctx.fillText(p.ch === "0" || p.ch === "1" ? "·" : "✦", p.x, p.y);
+        } else {
+          ctx.fillStyle = `rgba(140, 165, 195, ${(0.16 * tw).toFixed(3)})`;
+          ctx.fillText(p.ch, p.x, p.y);
+        }
+      }
+    }
+
+    function updateAndDrawShatter(dt) {
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const floorY = viewH - 8;
+
+      for (const s of shards) {
+        if (s.delay > 0) {
+          s.delay -= dt;
+          ctx.font = `700 ${s.size.toFixed(1)}px ui-monospace, "SF Mono", Menlo, Consolas, monospace`;
+          ctx.fillStyle = `rgba(${s.r},${s.gCol},${s.b},${s.alpha.toFixed(3)})`;
+          ctx.fillText(s.ch, s.x, s.y);
+          continue;
+        }
+
+        s.vy += s.g * dt;
+        s.vx *= Math.pow(0.92, dt * 6);
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        s.rot += s.vrot * dt;
+
+        if (s.x < 8) {
+          s.x = 8; s.vx = Math.abs(s.vx) * 0.5;
+        } else if (s.x > viewW - 8) {
+          s.x = viewW - 8; s.vx = -Math.abs(s.vx) * 0.5;
+        }
+
+        if (s.y > floorY && s.vy > 0) {
+          s.y = floorY;
+          s.vy = -s.vy * (0.28 + Math.random() * 0.14);
+          s.vx *= 0.68;
+          s.vrot *= 0.55;
+          if (Math.abs(s.vy) < 18) s.vy = 0;
+        }
+
+        ctx.save();
+        ctx.translate(s.x, s.y);
+        ctx.rotate(s.rot);
+        ctx.font = `700 ${s.size.toFixed(1)}px ui-monospace, "SF Mono", Menlo, Consolas, monospace`;
+        ctx.fillStyle = `rgba(${s.r},${s.gCol},${s.b},${s.alpha.toFixed(3)})`;
+        ctx.fillText(s.ch, 0, 0);
+        ctx.restore();
+      }
+
+      for (let i = flashStrips.length - 1; i >= 0; i--) {
+        const st = flashStrips[i];
+        st.age += dt;
+        if (st.age >= st.life) {
+          flashStrips.splice(i, 1);
+          continue;
+        }
+        const a = (1 - st.age / st.life) * 0.35;
+        ctx.fillStyle = st.pink
+          ? `rgba(255, 46, 85, ${a.toFixed(3)})`
+          : `rgba(110, 230, 255, ${a.toFixed(3)})`;
+        ctx.fillRect(0, st.y, viewW, st.h);
+      }
+    }
+
+    function updateAndDrawLooseSparks(dt) {
+      if (looseSparks.length === 0) return;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+
+      for (let i = looseSparks.length - 1; i >= 0; i--) {
+        const sp = looseSparks[i];
+        sp.age += dt;
+        if (sp.age >= sp.life) {
+          looseSparks.splice(i, 1);
+          continue;
+        }
+        sp.x += sp.vx * dt;
+        sp.y += sp.vy * dt;
+        sp.vx *= Math.pow(0.95, dt * 60);
+        sp.vy *= Math.pow(0.96, dt * 60);
+
+        const alpha = Math.pow(1 - sp.age / sp.life, 1.4) * 0.88;
+        ctx.font = `700 ${sp.size.toFixed(1)}px ui-monospace, "SF Mono", Menlo, Consolas, monospace`;
+        ctx.fillStyle = `rgba(${sp.r},${sp.g},${sp.b},${alpha.toFixed(3)})`;
+        ctx.fillText(sp.ch, sp.x, sp.y);
+      }
+    }
+
+    function drawYearBackdropGlow(isGold, intensity) {
+      if (intensity <= 0.01) return;
+      const gx = viewW / 2;
+      const gy = viewH / 2;
+      const rad = Math.max(YEAR_COLS * yearCellW * 0.65, 160);
+      const grad = ctx.createRadialGradient(gx, gy, rad * 0.08, gx, gy, rad);
+      if (isGold) {
+        grad.addColorStop(0, `rgba(255, 195, 70, ${(0.18 * intensity).toFixed(3)})`);
+      } else {
+        grad.addColorStop(0, `rgba(115, 220, 255, ${(0.12 * intensity).toFixed(3)})`);
+      }
+      grad.addColorStop(1, "rgba(5, 5, 8, 0)");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, viewW, viewH);
+    }
+
+    function updateAndDrawYearParticles(dt, stateSec, nowSec) {
+      const isFlight = state === "ASSEMBLE_2026" || state === "MORPH_2027";
+      const is2026Hold = state === "HOLD_2026";
+      const is2027 = state === "MORPH_2027" || state === "HOLD_2027";
+
+      const preMorphGlitch = is2026Hold && stateSec > HOLD_2026_SEC - 0.55
+        ? (stateSec - (HOLD_2026_SEC - 0.55)) / 0.55
+        : 0;
+
+      if (hold2027Flash > 0) {
+        hold2027Flash = Math.max(0, hold2027Flash - dt * 1.8);
+      }
+
+      const glowStrength =
+        state === "ASSEMBLE_2026" ? Math.min(1, stateSec / ASSEMBLE_2026_SEC) :
+        state === "HOLD_2026" ? 0.85 :
+        state === "MORPH_2027" ? Math.min(1, stateSec / MORPH_2027_SEC) :
+        1.0 + hold2027Flash * 0.8;
+
+      drawYearBackdropGlow(is2027, glowStrength);
+
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = `700 ${yearFontSize.toFixed(1)}px ui-monospace, "SF Mono", Menlo, Consolas, monospace`;
+
+      for (const p of yearParticles) {
+        const tgt = cellToScreen(p.targetR, p.targetC);
+
+        p.charTimer -= dt * (isFlight ? 1.8 : (preMorphGlitch > 0 ? 2.4 : 1.0));
+        if (p.charTimer <= 0) {
+          p.ch = randomSym();
+          p.charTimer = p.charInterval * (0.7 + Math.random() * 0.6);
+        }
+
+        let rotNow = 0;
+
+        if (isFlight) {
+          const rawU = (stateSec - p.delay) / Math.max(0.1, p.dur);
+          const u = Math.max(0, Math.min(1, rawU));
+          const e = easeInOutCubic(u);
+          const arc = Math.sin(Math.PI * e);
+
+          p.x = lerp(p.sx, tgt.x, e) + p.arcX * arc;
+          p.y = lerp(p.sy, tgt.y, e) + p.arcY * arc;
+          rotNow = p.rot * (1 - e);
+
+          p.r = Math.round(lerp(p.sr, p.tr, e));
+          p.g = Math.round(lerp(p.sg, p.tg, e));
+          p.b = Math.round(lerp(p.sb, p.tb, e));
+        } else {
+          let jx = 0, jy = 0;
+          if (preMorphGlitch > 0) {
+            const mult = p.digitIdx === 3 ? 6.5 : 2.5;
+            if (Math.random() < 0.35 + preMorphGlitch * 0.5) {
+              jx = (Math.random() - 0.5) * mult * preMorphGlitch;
+              jy = (Math.random() - 0.5) * mult * 0.6 * preMorphGlitch;
+            }
+          }
+          p.x = tgt.x + jx;
+          p.y = tgt.y + jy;
+          p.r = p.tr; p.g = p.tg; p.b = p.tb;
+        }
+
+        const shimmer = 0.78 + 0.22 * Math.sin(nowSec * 3.2 + p.targetC * 0.28 - p.targetR * 0.35 + p.phase);
+        const flashBoost = state === "HOLD_2027" ? hold2027Flash * 0.55 : 0;
+
+        let rr = Math.min(255, Math.round(p.r * shimmer + 255 * flashBoost));
+        let gg = Math.min(255, Math.round(p.g * shimmer + 245 * flashBoost));
+        let bb = Math.min(255, Math.round(p.b * shimmer + 215 * flashBoost));
+
+        if (preMorphGlitch > 0.2 && p.digitIdx === 3 && Math.random() < preMorphGlitch * 0.45) {
+          rr = 255; gg = 68; bb = 104;
+        }
+
+        if (Math.abs(rotNow) > 0.02) {
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(rotNow);
+          ctx.fillStyle = `rgb(${rr},${gg},${bb})`;
+          ctx.fillText(p.ch, 0, 0);
+          ctx.restore();
+        } else {
+          ctx.fillStyle = `rgb(${rr},${gg},${bb})`;
+          ctx.fillText(p.ch, p.x, p.y);
+        }
+      }
+    }
+
+    function updateAndDrawOrbAndComet(dt, stateSec) {
+      if (orb.flash > 0) {
+        orb.flash = Math.max(0, orb.flash - dt * 1.9);
+      }
+
+      let curR = orbBaseRadius;
+      let rotSpeed = 1.9;
+      let hotness = 0.2;
+      let stretchY = 1.0;
+
+      if (state === "GATHER_ORB") {
+        const u = Math.min(1, stateSec / GATHER_ORB_SEC);
+        orb.x = viewW / 2;
+        orb.y = viewH * 0.56;
+        curR = orbBaseRadius * (1.12 - 0.12 * easeInOutCubic(u));
+        rotSpeed = 1.5 + u * 2.2;
+        hotness = 0.15 + u * 0.35;
+      } else if (state === "CHARGE_ORB") {
+        const u = Math.min(1, stateSec / CHARGE_ORB_SEC);
+        const dip = Math.sin(u * Math.PI) * 14;
+        const vib = 1 + u * 3.5;
+        orb.x = viewW / 2 + (Math.random() - 0.5) * vib;
+        orb.y = viewH * 0.56 + dip + (Math.random() - 0.5) * vib;
+        curR = orbBaseRadius * (1.0 - 0.32 * easeInOutCubic(u));
+        rotSpeed = 3.7 + u * 6.5;
+        hotness = 0.5 + u * 0.5;
+      } else if (state === "COMET_LAUNCH") {
+        const u = Math.min(1, stateSec / COMET_LAUNCH_SEC);
+        const accel = easeInCubic(u);
+        orb.prevX = orb.x;
+        orb.prevY = orb.y;
+
+        const endY = -orbBaseRadius * 3.5;
+        orb.y = lerp(orb.startY, endY, accel);
+        orb.x = orb.startX + Math.sin(u * Math.PI * 1.15) * Math.min(48, viewW * 0.11);
+
+        const vx = (orb.x - orb.prevX) / dt;
+        const vy = (orb.y - orb.prevY) / dt;
+
+        curR = orbBaseRadius * (0.68 - 0.24 * u);
+        rotSpeed = 10.5;
+        hotness = 1.0;
+        stretchY = 1.0 + u * 0.48;
+
+        spawnCometTail(dt, vx, vy, 0.4 + u * 0.9);
+      }
+
+      orb.r = curR;
+      orb.rotY += rotSpeed * dt;
+      orb.rotX = 0.28 + Math.sin(orb.rotY * 0.45) * 0.18;
+
+      const haloRad = curR * (state === "COMET_LAUNCH" ? 3.4 : 2.5);
+      const halo = ctx.createRadialGradient(orb.x, orb.y, curR * 0.1, orb.x, orb.y, haloRad);
+      halo.addColorStop(0, `rgba(255, 250, 228, ${(0.35 + hotness * 0.45 + orb.flash * 0.25).toFixed(3)})`);
+      halo.addColorStop(0.38, `rgba(255, 198, 86, ${(0.24 + hotness * 0.28).toFixed(3)})`);
+      halo.addColorStop(0.75, `rgba(255, 92, 92, ${(0.08 + hotness * 0.12).toFixed(3)})`);
+      halo.addColorStop(1, "rgba(5, 5, 8, 0)");
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(orb.x, orb.y, haloRad, 0, Math.PI * 2);
+      ctx.fill();
+
+      updateAndDrawCometTail(dt);
+      updateAndDrawShockRings(dt);
+
+      const renderList = [];
+      for (const p of yearParticles) {
+        p.charTimer -= dt * (state === "COMET_LAUNCH" ? 2.6 : 1.7);
+        if (p.charTimer <= 0) {
+          p.ch = randomSym();
+          p.charTimer = p.charInterval * (0.65 + Math.random() * 0.6);
+        }
+
+        const proj = projectOrbPoint(p, orb.x, orb.y, curR, orb.rotY, orb.rotX);
+        proj.y = orb.y + (proj.y - orb.y) * stretchY;
+
+        if (state === "GATHER_ORB") {
+          const rawU = (stateSec - p.delay) / Math.max(0.1, p.dur);
+          const u = Math.max(0, Math.min(1, rawU));
+          const e = easeInOutCubic(u);
+          const arc = Math.sin(Math.PI * e);
+
+          const dx = proj.x - p.sx;
+          const dy = proj.y - p.sy;
+          const len = Math.hypot(dx, dy) || 1;
+          const nx = (-dy / len) * p.spiralSign;
+          const ny = (dx / len) * p.spiralSign;
+
+          p.x = lerp(p.sx, proj.x, e) + nx * p.swirlAmp * arc;
+          p.y = lerp(p.sy, proj.y, e) + ny * p.swirlAmp * arc;
+
+          renderList.push({
+            x: p.x, y: p.y, z: lerp(0.5, proj.z, e), scale: lerp(1, proj.scale, e),
+            ch: p.ch, r: p.tr, g: p.tg, b: p.tb,
+          });
+        } else {
+          p.x = proj.x;
+          p.y = proj.y;
+          renderList.push({
+            x: proj.x, y: proj.y, z: proj.z, scale: proj.scale,
+            ch: p.ch, r: p.tr, g: p.tg, b: p.tb,
+          });
+        }
+      }
+
+      renderList.sort((a, b) => a.z - b.z);
+
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+
+      for (const item of renderList) {
+        const depthNorm = Math.max(0, Math.min(1, (item.z + 1) * 0.5));
+        const alpha = 0.25 + depthNorm * 0.75;
+        const boost = Math.min(1, hotness * 0.55 + depthNorm * 0.35 + orb.flash * 0.4);
+
+        const rr = Math.min(255, Math.round(lerp(item.r, 255, boost)));
+        const gg = Math.min(255, Math.round(lerp(item.g, 248, boost)));
+        const bb = Math.min(255, Math.round(lerp(item.b, 224, boost)));
+
+        const baseSz = state === "COMET_LAUNCH" ? yearFontSize * 0.85 : yearFontSize * 0.94;
+        const sz = Math.max(7, baseSz * (0.72 + depthNorm * 0.42) * item.scale);
+
+        ctx.font = `700 ${sz.toFixed(1)}px ui-monospace, "SF Mono", Menlo, Consolas, monospace`;
+        ctx.fillStyle = `rgba(${rr},${gg},${bb},${alpha.toFixed(3)})`;
+        ctx.fillText(item.ch, item.x, item.y);
+      }
+    }
+
+    // Полный сброс сцены для кнопки «Посмотреть ещё раз ↻»
+    function restartExperience() {
+      finalUi.classList.remove("visible");
+
+      errorUi.style.display = "";
+      errorUi.classList.remove("visible", "breaking");
+      errBadge.textContent = "ERR_2026_CORRUPTED";
+      errMsg.innerHTML = "Сбой на финальном этапе загрузки.<br />Попробуйте запустить заново.";
+      retryBtn.disabled = false;
+
+      shards.length = 0;
+      looseSparks.length = 0;
+      yearParticles.length = 0;
+      cometTail.length = 0;
+      shockRings.length = 0;
+      flashStrips.length = 0;
+      itogiQueue.length = 0;
+      itogiParticles.length = 0;
+      phraseLetters.length = 0;
+      moonCells.length = 0;
+      pixelFx.length = 0;
+      fwRockets.length = 0;
+      fwParticles.length = 0;
+      finalMorphParticles.length = 0;
+
+      rocket.phase = "HIDDEN";
+      astronauts.phase = "HIDDEN";
+      loveCounter.phase = "HIDDEN";
+      currentPhraseIdx = -1;
+      progress = 0;
+      finalProgress = 0;
+      sparseBinaryAlpha = 0;
+      binaryStarsAlpha = 0;
+      document.title = "2026 // Загрузка";
+
+      state = "LOADING";
+      stateStartMs = performance.now();
+    }
+
+    function frame(now) {
+      const dt = Math.min(0.05, Math.max(0.001, (now - prevNowMs) / 1000));
+      prevNowMs = now;
+      const nowSec = now / 1000;
+      const stateSec = (now - stateStartMs) / 1000;
+
+      ctx.fillStyle = "#050508";
+      ctx.fillRect(0, 0, viewW, viewH);
+
+      updateAndDrawBg(dt, nowSec);
+
+      if (state === "LOADING") {
+        progress = computeLoadProgress(stateSec);
+        const nearFailGlitch = progress > 0.96 && Math.random() < 0.22 ? 0.35 : 0;
+        drawLoader(ctx, progress, nowSec, "LOADING", nearFailGlitch);
+
+        if (stateSec >= LOAD_DURATION) {
+          progress = 0.99;
+          state = "ERROR";
+          stateStartMs = now;
+          document.title = "Ошибка загрузки";
+          errorUi.classList.add("visible");
+          if (tg && tg.HapticFeedback) {
+            tg.HapticFeedback.notificationOccurred("error");
+          }
+        }
+      } else if (state === "ERROR") {
+        const initialShock = stateSec < 0.35 ? 1 - stateSec / 0.35 : 0;
+        const idleTwitch = Math.sin(nowSec * 3.1) > 0.94 && Math.random() < 0.45 ? 0.42 : 0;
+        drawLoader(ctx, progress, nowSec, "ERROR", Math.max(initialShock, idleTwitch));
+      } else if (state === "BREAKING") {
+        drawLoader(ctx, progress, nowSec, "BREAKING", 1.0);
+        if (stateSec >= BREAK_GLITCH_SEC) {
+          triggerShatter(nowSec);
+        }
+      } else if (state === "SHATTERING") {
+        updateAndDrawShatter(dt);
+        if (stateSec >= SHATTER_FALL_SEC) {
+          startAssemble2026();
+        }
+      } else if (state === "ASSEMBLE_2026") {
+        updateAndDrawLooseSparks(dt);
+        updateAndDrawYearParticles(dt, stateSec, nowSec);
+        if (stateSec >= ASSEMBLE_2026_SEC) {
+          state = "HOLD_2026";
+          stateStartMs = now;
+          if (tg && tg.HapticFeedback) {
+            tg.HapticFeedback.impactOccurred("light");
+          }
+        }
+      } else if (state === "HOLD_2026") {
+        updateAndDrawLooseSparks(dt);
+        updateAndDrawYearParticles(dt, stateSec, nowSec);
+        if (stateSec >= HOLD_2026_SEC) {
+          startMorph2027();
+        }
+      } else if (state === "MORPH_2027") {
+        updateAndDrawLooseSparks(dt);
+        updateAndDrawYearParticles(dt, stateSec, nowSec);
+        if (stateSec >= MORPH_2027_SEC) {
+          state = "HOLD_2027";
+          stateStartMs = now;
+          hold2027Flash = 1.0;
+          SFX.success2027();
+          if (tg && tg.HapticFeedback) {
+            tg.HapticFeedback.notificationOccurred("success");
+          }
+        }
+      } else if (state === "HOLD_2027") {
+        updateAndDrawLooseSparks(dt);
+        updateAndDrawYearParticles(dt, stateSec, nowSec);
+        if (stateSec >= HOLD_2027_SEC) {
+          startGatherOrb();
+        }
+      } else if (state === "GATHER_ORB") {
+        updateAndDrawLooseSparks(dt);
+        updateAndDrawOrbAndComet(dt, stateSec);
+        if (stateSec >= GATHER_ORB_SEC) {
+          startChargeOrb();
+        }
+      } else if (state === "CHARGE_ORB") {
+        updateAndDrawLooseSparks(dt);
+        updateAndDrawOrbAndComet(dt, stateSec);
+        if (stateSec >= CHARGE_ORB_SEC) {
+          startCometLaunch();
+        }
+      } else if (state === "COMET_LAUNCH") {
+        updateAndDrawSparseBinary(dt, nowSec, 1.0);
+        updateAndDrawLooseSparks(dt);
+        updateAndDrawOrbAndComet(dt, stateSec);
+        if (stateSec >= COMET_LAUNCH_SEC) {
+          state = "BINARY_PAUSE";
+          stateStartMs = now;
+        }
+      } else if (state === "BINARY_PAUSE") {
+        updateAndDrawSparseBinary(dt, nowSec, 1.0);
+        updateAndDrawCometTail(dt);
+        updateAndDrawLooseSparks(dt);
+        updateAndDrawShockRings(dt);
+        if (stateSec >= BINARY_PAUSE_SEC) {
+          startAssembleItogi();
+        }
+      } else if (state === "ASSEMBLE_ITOGI") {
+        updateAndDrawSparseBinary(dt, nowSec, 0.85);
+        updateAndDrawCometTail(dt);
+        updateAndDrawItogi(dt, stateSec, nowSec, 1, 1);
+      } else if (state === "ITOGI_HOLD") {
+        updateAndDrawSparseBinary(dt, nowSec, 0.65);
+        updateAndDrawItogi(dt, stateSec, nowSec, 1, 1);
+        if (stateSec >= ITOGI_HOLD_SEC) {
+          state = "ITOGI_ZOOM_OUT";
+          stateStartMs = now;
+        }
+      } else if (state === "ITOGI_ZOOM_OUT") {
+        const u = Math.min(1, stateSec / ITOGI_ZOOM_OUT_SEC);
+        const e = easeInOutCubic(u);
+        const zoom = Math.pow(0.09, e);
+        const alpha = Math.pow(1 - u, 1.3);
+
+        updateAndDrawSparseBinary(dt, nowSec, 0.5);
+        updateAndDrawItogi(dt, stateSec, nowSec, zoom, alpha);
+
+        if (stateSec >= ITOGI_ZOOM_OUT_SEC) {
+          startPhrase(0);
+        }
+      } else if (state === "PHRASE_MORPH" || state === "PHRASE_HOLD") {
+        updateAndDrawSparseBinary(dt, nowSec, 0.35);
+        updateAndDrawLooseSparks(dt);
+        updateAndDrawPhrases(dt, stateSec);
+      } else if (state === "MOON_SCATTER") {
+        updateAndDrawSparseBinary(dt, nowSec, 0.0);
+        updateAndDrawBinaryStars(dt, nowSec, 0.65);
+        updateAndDrawLooseSparks(dt);
+        updateAndDrawPixelMoon(dt, stateSec, nowSec);
+        if (stateSec >= MOON_SCATTER_SEC) {
+          startMoonAssemble();
+        }
+      } else if (state === "MOON_ASSEMBLE") {
+        updateAndDrawSparseBinary(dt, nowSec, 0.0);
+        updateAndDrawBinaryStars(dt, nowSec, 1.0);
+        updateAndDrawPixelMoon(dt, stateSec, nowSec);
+        if (stateSec >= MOON_ASSEMBLE_SEC) {
+          state = "MOON_BINARY_HOLD";
+          stateStartMs = now;
+          if (tg && tg.HapticFeedback) {
+            tg.HapticFeedback.impactOccurred("light");
+          }
+        }
+      } else if (state === "MOON_BINARY_HOLD") {
+        updateAndDrawBinaryStars(dt, nowSec, 1.0);
+        updateAndDrawPixelMoon(dt, stateSec, nowSec);
+        if (stateSec >= MOON_BINARY_HOLD_SEC) {
+          startMoonPixelize();
+        }
+      } else if (state === "MOON_PIXELIZE" || state === "MOON_HOLD") {
+        updateAndDrawBinaryStars(dt, nowSec, 1.0);
+        const fwRate = state === "MOON_HOLD" && astronauts.phase === "TOGETHER" ? 1.05 : 0;
+        updateAndDrawFireworks(dt, nowSec, fwRate);
+        updateAndDrawPixelMoon(dt, stateSec, nowSec);
+      } else if (state === "FINAL_MORPH") {
+        updateAndDrawBinaryStars(dt, nowSec, 0.85);
+        updateAndDrawFireworks(dt, nowSec, 0);
+        updateAndDrawPixelFx(dt);
+        updateAndDrawFinalMorph(dt, stateSec, nowSec);
+      } else if (state === "FINAL_LOADER_2027") {
+        updateAndDrawBinaryStars(dt, nowSec, 0.78);
+        updateAndDrawFireworks(dt, nowSec, 0);
+        updateAndDrawPixelFx(dt);
+
+        const prevPct = Math.floor(finalProgress * 100);
+        finalProgress = computeFinal2027Progress(stateSec);
+        const curPct = Math.floor(finalProgress * 100);
+        if (curPct > prevPct && curPct % 3 === 0) {
+          SFX.counterTick(finalProgress * 0.7);
+        }
+
+        drawLoader(ctx, finalProgress, nowSec, "FINAL_2027", 0);
+
+        if (stateSec >= FINAL_LOAD_SEC) {
+          finalProgress = 1;
+          finalReadyFlash = 1.0;
+          state = "FINAL_COMPLETE";
+          stateStartMs = now;
+          document.title = "2027 // SYSTEM READY";
+          finalUi.classList.add("visible");
+
+          shockRings.push({ x: cx, y: cy, r: radius, maxR: radius * 2.5, age: 0, life: 0.9, color: "255, 198, 130" });
+          shockRings.push({ x: cx, y: cy, r: radius * 0.8, maxR: radius * 1.9, age: 0, life: 0.7, color: "255, 118, 172" });
+          launchFirework(viewW * 0.2, viewH * 0.22);
+          launchFirework(viewW * 0.8, viewH * 0.22);
+          fwAutoTimer = 1.6;
+
+          SFX.final2027Ready();
+          if (tg && tg.HapticFeedback) {
+            tg.HapticFeedback.notificationOccurred("success");
+          }
+        }
+      } else if (state === "FINAL_COMPLETE") {
+        if (finalReadyFlash > 0) {
+          finalReadyFlash = Math.max(0, finalReadyFlash - dt * 1.3);
+        }
+        updateAndDrawBinaryStars(dt, nowSec, 0.75);
+        updateAndDrawFireworks(dt, nowSec, 2.2);
+        updateAndDrawShockRings(dt);
+        updateAndDrawPixelFx(dt);
+        drawLoader(ctx, 1, nowSec, "FINAL_READY", 0);
+      }
+
+      requestAnimationFrame(frame);
+    }
+
+    retryBtn.addEventListener("click", () => {
+      if (state !== "ERROR") return;
+      SFX.init();
+      SFX.glitchBreak();
+
+      state = "BREAKING";
+      stateStartMs = performance.now();
+      retryBtn.disabled = true;
+
+      errorUi.classList.add("breaking");
+      errBadge.textContent = "CRITICAL_SHATTER";
+      errMsg.textContent = "Сброс состояния...";
+
+      if (tg && tg.HapticFeedback) {
+        tg.HapticFeedback.impactOccurred("rigid");
+      }
+    });
+
+    replayBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      SFX.init();
+      SFX.tapStar();
+      restartExperience();
+    });
+
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>
